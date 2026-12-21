@@ -88,8 +88,8 @@ Lower λ removes more duplicates but starts dropping the records that answer the
 **How the numbers are measured**
 - **Answer accuracy** - each question has the facts a correct answer must contain (a BP value, a date, a
   medicine name...). The script checks the chatbot's answer for them in code.
-- **Duplicate records** - share of the 5 retrieved records that repeat one already retrieved
-  (same symptoms and medicines).
+- **Duplicate records** - the share of the five retrieved records whose symptoms and medicines match an
+  earlier record in the same result set.
 - **Faithfulness** - a stronger Gemini Flash model than the chat model (Gemini 3 / 3.7 / 3.8 Flash, rotated
   when one hit the free tier limit) is shown the records the chatbot saw and its answer, and decides if every
   fact in the answer comes from those records. To check the judge itself, its verdicts were compared with the
