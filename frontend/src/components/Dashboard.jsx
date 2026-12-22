@@ -3,7 +3,7 @@ import api from '../api';
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { QRCodeSVG } from 'qrcode.react';
 import MultiDoctorComparison from './MultiDoctorComparison';
-import { formatDoctorName } from '../utils';
+import { formatDoctorName, formatVitalValue, isTemperatureVital } from '../utils';
 
 // custom tooltip for the doctor conflict chart
 const ConflictTooltip = ({ active, payload, label }) => {
@@ -42,7 +42,7 @@ const VitalsTooltip = ({ active, payload, label }) => {
                     {data.SystolicBP && <div><span>Systolic BP:</span> <strong className="color-red">{data.SystolicBP} mmHg</strong></div>}
                     {data.DiastolicBP && <div><span>Diastolic BP:</span> <strong className="color-orange">{data.DiastolicBP} mmHg</strong></div>}
                     {data.Pulse && <div><span>Pulse / Heart Rate:</span> <strong className="color-green">{data.Pulse} bpm</strong></div>}
-                    {data.Temperature && <div><span>Temperature:</span> <strong className="color-blue">{data.Temperature}°F</strong></div>}
+                    {data.Temperature && <div><span>Temperature:</span> <strong className="color-blue">{data.Temperature}</strong></div>}
                 </div>
                 <div className="vitals-tooltip-treatment">
                     <div className="vitals-tooltip-treatment-label">Prescribed Treatment:</div>
@@ -241,10 +241,8 @@ const Dashboard = ({ onUploadClick, interactionWarnings = [], onDismissWarnings 
             } else if (name === 'pulse' || name === 'heart rate' || name === 'hr') {
                 const num = parseInt(val, 10);
                 if (!isNaN(num)) dataPoint.Pulse = num;
-            } else if (name === 'temp' || name === 'temperature') {
-                const cleanedVal = val.replace(/[^\d.]/g, '');
-                const num = parseFloat(cleanedVal);
-                if (!isNaN(num)) dataPoint.Temperature = num;
+            } else if (isTemperatureVital(name)) {
+                dataPoint.Temperature = formatVitalValue(name, val);
             }
         });
 
@@ -472,7 +470,7 @@ const Dashboard = ({ onUploadClick, interactionWarnings = [], onDismissWarnings 
                                         <div className="timeline-tags-row">
                                             {record.vitals?.filter(v => v.value).map((v, i) => (
                                                 <span key={`v-${i}`} className="timeline-tag-vital">
-                                                    {v.name}: {v.value}
+                                                    {v.name}: {formatVitalValue(v.name, v.value)}
                                                 </span>
                                             ))}
                                             {record.allergies?.map((a, i) => (
