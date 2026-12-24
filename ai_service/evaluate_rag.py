@@ -9,7 +9,7 @@
 #      vector store with the real embed_medical_record() from rag_chain.py
 #   2. retrieval check: for every question, did we fetch the right record? how many of the
 #      fetched records were duplicates? did anything from another patient leak in?
-#   3. answer check: ask every question through the real chat_with_rag() and check in code
+#   3. answer check: ask every question through the real answer_question() and check in code
 #      that the answer has the expected facts (or says "I don't have that" when it should)
 #   4. LLM-as-a-judge: a bigger gemini model checks that every fact in the answer comes from
 #      the records (faithfulness)
@@ -111,20 +111,12 @@ def build_vector_store(records):
     # a fresh temporary chroma store, filled with the same function the app uses
     rag_chain.CHROMA_DIR = tempfile.mkdtemp(prefix="healthscribe_rag_eval_")
     rag_chain._vectorstore_cache = None
-    rag_chain.embeddings_model = CachedEmbeddings(rag_chain.get_embeddings_model())
-    # no chat history during the eval, every question is asked fresh
-    rag_chain.add_message = lambda *args, **kwargs: None
-    rag_chain.chat_histories = {}
+    rag_chain.embeddings_model = CachedEmbeddings(rag_chain.embeddings_model)
 
     print(f"embedding {len(records)} records...")
     for r in records:
         for attempt in range(5):
-            ok = rag_chain.embed_medical_record(
-                record_id=r["record_id"], user_id=r["user_id"], category=r["category"],
-                doctor_name=r["doctor_name"], upload_date=r["upload_date"], symptoms=r["symptoms"],
-                medicines=r["medicines"], vitals=r["vitals"], allergies=r["allergies"],
-            )
-            if ok:
+            if rag_chain.embed_medical_record(r):
                 break
             time.sleep(15 * (attempt + 1))  # probably rate limited, wait and try again
         else:
@@ -176,15 +168,18 @@ def is_refusal(answer):
 def ask_chatbot(question, setup):
     # the real chatbot function, retried if gemini is rate limiting us
     for attempt in range(4):
+        # no chat history during the eval, every question is asked fresh
+        rag_chain.clear_history(question["user_id"])
         start = time.time()
-        result = rag_chain.chat_with_rag(
-            user_id=question["user_id"], question=question["question"],
-            search_type=setup["search_type"], k=TOP_K, lambda_mult=setup["lambda_mult"],
-        )
-        if "answer" in result:
-            return result["answer"], round(time.time() - start, 2)
-        print(f"    chat failed, retrying...")
-        time.sleep(20 * (attempt + 1))
+        try:
+            answer = "".join(rag_chain.answer_question(
+                question["user_id"], question["question"],
+                search_type=setup["search_type"], k=TOP_K, lambda_mult=setup["lambda_mult"],
+            ))
+            return answer, round(time.time() - start, 2)
+        except Exception as e:
+            print(f"    chat failed, retrying... ({str(e)[:80]})")
+            time.sleep(20 * (attempt + 1))
     return None, None
 
 
@@ -246,12 +241,7 @@ Return JSON: {{"faithful": true/false, "correct": true/false, "reason": "one sho
 
 def record_context(record_ids, records_by_id):
     # the exact text the chatbot saw for these records
-    texts = []
-    for i in record_ids:
-        r = records_by_id[i]
-        texts.append(rag_chain.build_record_text(r["category"], r["doctor_name"], r["upload_date"], r["symptoms"],
-                                                 r["medicines"], r["vitals"], r["allergies"]))
-    return "\n\n---\n\n".join(texts)
+    return "\n\n---\n\n".join(rag_chain.build_record_text(records_by_id[i]) for i in record_ids)
 
 
 def judge_saved_answers(results, records_by_id):
@@ -343,14 +333,12 @@ def main():
         with open(RESULTS_PATH) as f:
             results = json.load(f)
         if args.judge_only:
-            genai.configure(api_key=rag_chain.GEMINI_API_KEY)
             judge_saved_answers(results, records_by_id)
         summarize(results)
         save(results)
         print_summary(results)
         return
 
-    genai.configure(api_key=rag_chain.GEMINI_API_KEY)
     questions = load_json("questions.json")
 
     # step 1
@@ -371,7 +359,7 @@ def main():
     results = {
         "run_at": datetime.now().isoformat(timespec="seconds"),
         "dataset": {"records": len(records), "patients": len({r["user_id"] for r in records}), "questions": len(questions)},
-        "chat_model": rag_chain.FALLBACK_CHAT_MODELS[0],
+        "chat_model": rag_chain.GEMINI_MODELS[0],
         "retrieval_rows": retrieval_rows,
         "questions": [],
     }
