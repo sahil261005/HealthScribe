@@ -36,6 +36,7 @@ const Hero = ({ children }) => {
     // scroll position -> 0 (paper), 1 (heart), 2 (all visits), 3 (record)
     useEffect(() => {
         const handleScroll = () => {
+            if (!trackRef.current) return; // the page was just left
             const box = trackRef.current.getBoundingClientRect();
             const scrolled = Math.min(1, Math.max(0, -box.top / (box.height - window.innerHeight))) * STEPS;
             const step = Math.min(Math.floor(scrolled), STEPS - 1);

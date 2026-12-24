@@ -52,6 +52,26 @@ export const AuthProvider = ({ children }) => {
         checkExistingAuth();
     }, []);
 
+    // sign up and the sample patient both get the tokens and the user in one answer
+    const saveLogin = ({ tokens, user: userData }) => {
+        localStorage.setItem('access_token', tokens.access);
+        localStorage.setItem('refresh_token', tokens.refresh);
+        localStorage.setItem('username', userData.username);
+        setUser(userData);
+    };
+
+    const openSample = async () => {
+        try {
+            // the free server can need a minute to wake up
+            const response = await djangoBackendApi.post('auth/sample/', {}, { timeout: 90000 });
+            saveLogin(response.data);
+            return { success: true };
+        } catch (error) {
+            const isLimit = error.response?.status === 429;
+            return { success: false, error: isLimit ? 'Too many sample patients from here. Please try again later.' : 'The sample patient could not be opened. Please try again in a minute.' };
+        }
+    };
+
     const register = async (username, email, password) => {
         setError(null);
 
@@ -62,17 +82,7 @@ export const AuthProvider = ({ children }) => {
                 password
             });
 
-            const { tokens, user: userData } = response.data;
-            localStorage.setItem('access_token', tokens.access);
-            localStorage.setItem('refresh_token', tokens.refresh);
-
-            localStorage.setItem('username', userData.username);
-            setUser({
-                id: userData.id,
-                username: userData.username,
-                email: userData.email
-            });
-
+            saveLogin(response.data);
             return { success: true };
 
         } catch (error) {
@@ -143,6 +153,7 @@ export const AuthProvider = ({ children }) => {
         error,
         isAuthenticated: !!user,
         register,
+        openSample,
         login,
         logout
     };

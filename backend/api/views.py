@@ -1,8 +1,10 @@
 import hashlib
 import logging
+import secrets
 from datetime import date, datetime, timedelta
 
 import requests
+from django.contrib.auth.models import User
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
@@ -12,12 +14,13 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, SimpleRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from .ai_service import call_ai_service, call_in_background
 from .medicines import (find_allergy, find_changes, find_clashes, find_ingredients, find_not_checked, get_current,
                         get_medicine_history, get_problem, means_no_allergy, prepare_allergies, split_ingredients)
 from .models import HealthEntity, Interaction, MedicalRecord, ShareableLink, UserProfile
+from .sample_patient import ALLERGIES, NAME, get_sample_records
 from .serializers import LoginSerializer, UserProfileSerializer, UserRegistrationSerializer
 
 logger = logging.getLogger("api")
@@ -25,6 +28,9 @@ logger = logging.getLogger("api")
 # the AI service picks one of these, anything else is ignored
 DOCUMENT_TYPES = ["Prescription", "Lab Report", "Consultation Recording", "Discharge Summary", "Scan Report",
                   "Vaccination Record"]
+
+# how many sample patients we keep. the database is small on the free plan
+MAX_SAMPLES = 30
 
 # every view needs a login (set in settings.py), except the ones with AllowAny
 
@@ -51,6 +57,24 @@ class LoginView(TokenObtainPairView):
     throttle_classes = [LoginThrottle]
 
 
+class RefreshView(TokenRefreshView):
+    def post(self, request):
+        try:
+            return super().post(request)
+        except User.DoesNotExist:
+            # the token is fine but the user is gone, happens with old sample patients
+            return Response({"error": "Please log in again."}, status=status.HTTP_401_UNAUTHORIZED)
+
+
+def login_answer(user):
+    # what the website needs to log somebody in without asking for the password again
+    refresh = RefreshToken.for_user(user)
+    return {
+        "user": UserProfileSerializer(get_profile(user)).data,
+        "tokens": {"access": str(refresh.access_token), "refresh": str(refresh)}
+    }
+
+
 class RegisterView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [RegisterThrottle]
@@ -58,13 +82,36 @@ class RegisterView(APIView):
     def post(self, request):
         serializer = UserRegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = serializer.save()
-        refresh = RefreshToken.for_user(user)
-        return Response({
-            "message": "Registration successful!",
-            "user": {"id": user.id, "username": user.username, "email": user.email},
-            "tokens": {"access": str(refresh.access_token), "refresh": str(refresh)}
-        }, status=status.HTTP_201_CREATED)
+        return Response(login_answer(serializer.save()), status=status.HTTP_201_CREATED)
+
+
+class SampleThrottle(AnonRateThrottle):
+    scope = "sample"
+
+
+class SamplePatientView(APIView):
+    # "Try it with a sample patient" on the landing page. every visitor gets their own copy,
+    # so they can change everything and nobody else sees it
+    permission_classes = [AllowAny]
+    throttle_classes = [SampleThrottle]
+
+    def post(self, request):
+        delete_old_samples()
+        # no password, so nobody can log in to it later
+        user = User.objects.create_user(username=f"sample-{secrets.token_hex(6)}", first_name=NAME)
+        UserProfile.objects.create(user=user, known_allergies=ALLERGIES, is_sample=True)
+        records = [create_record(user, data) for data in get_sample_records()]
+        call_in_background("/embed_record", [build_embed_payload(record) for record in records])
+        return Response(login_answer(user), status=status.HTTP_201_CREATED)
+
+
+def delete_old_samples():
+    # keeps the newest ones and leaves space for one more. is_sample is never set for a real user
+    old = UserProfile.objects.filter(is_sample=True).select_related("user").order_by("-id")[MAX_SAMPLES - 1:]
+    for profile in old:
+        record_ids = MedicalRecord.objects.filter(user=profile.user).values_list("id", flat=True)
+        call_in_background("/delete_record", [{"record_id": record_id} for record_id in record_ids])
+        profile.user.delete()
 
 
 class ProfileView(APIView):
@@ -266,7 +313,7 @@ class SaveRecordView(APIView):
 
         record = create_record(request.user, data)
         # put it in the vector database so the chatbot can find it
-        call_in_background("/embed_record", build_embed_payload(record))
+        call_in_background("/embed_record", [build_embed_payload(record)])
 
         safety = build_safety_answer(request.user)
         new_medicines = [med for med in safety["medicines"] if med["record_id"] == record.id]
@@ -282,7 +329,7 @@ class SaveRecordView(APIView):
             return Response({"error": "Record ID is required."}, status=status.HTTP_400_BAD_REQUEST)
         # user=request.user makes sure nobody can delete the records of someone else
         get_object_or_404(MedicalRecord, id=record_id, user=request.user).delete()
-        call_in_background("/delete_record", {"record_id": int(record_id)})
+        call_in_background("/delete_record", [{"record_id": int(record_id)}])
         return Response({"message": "Record deleted successfully."})
 
 
@@ -417,7 +464,7 @@ class SharedReportView(APIView):
         if not link or link.is_expired():
             return Response({"error": "This link has expired. Ask for a new one."}, status=status.HTTP_404_NOT_FOUND)
         return Response({
-            "patient_name": link.user.username,
+            "patient_name": link.user.first_name or link.user.username,
             "known_allergies": get_allergies(link.user),
             "safety": build_safety_answer(link.user),
             "records": serialize_all_records(link.user)

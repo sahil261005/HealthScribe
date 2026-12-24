@@ -22,6 +22,9 @@ about your own history ("what was my last BP?", "which antibiotics have I taken?
 - **One page for the next doctor** - a private link + QR code. First what you take now, allergies, clashes, changes and lab
   results outside the normal range, then all visits (expires after 7 days, can be turned off).
 
+**Try it without an account:** "Try it with a sample patient" on the first page opens the app with a made-up patient. Every
+visitor gets their own copy.
+
 HealthScribe is a portfolio project and not medical advice.
 
 ## How it works
@@ -205,7 +208,8 @@ Neither dataset is in this repo, `load_medicines` downloads them.
 - The AI service takes the user from the Django JWT, never from the request body.
 - Every Django endpoint needs a login unless it says otherwise (sign-up, login, health check and share links).
 - Django → AI service calls (embedding, deleting, explanations) need a shared `X-Internal-Key`.
-- Rate limits: extraction 5/min and chat 20/min per user, login 10/min per account, sign-up 20/hour per address, explanations 10/min per user.
+- Rate limits: extraction 5/min and chat 20/min per user, login 10/min per account, sign-up and sample patients 20/hour per
+  address, explanations 10/min per user.
 - Uploads without a login or over the size limit are refused before the file is read.
 - Share links expire after 7 days and can be turned off; the QR code is generated in the browser. Transcripts are never shared.
 
@@ -263,6 +267,7 @@ run `python manage.py reembed_records` in `backend/`.
 ## API
 
 **Django (port 8000)**
+- `POST /api/auth/sample/` - logs a visitor in with a new sample patient, only the newest 30 are kept
 - `POST /api/auth/register/`, `/api/auth/login/`, `/api/auth/refresh/`, `GET / PATCH /api/auth/profile/` (PATCH changes the allergy list)
 - `GET / POST /api/save_record/` - list / save records, `DELETE /api/save_record/?id=<id>` - delete
 - `GET /api/records/<id>/transcript/` - transcript of a recording (only for the owner)

@@ -23,23 +23,31 @@ def call_ai_service(path, payload, timeout=60):
     return response.json()
 
 
-def call_in_background(path, payload):
-    # used for the chatbot's copy of a record, so saving and deleting don't have to wait for it.
-    # the AI service sleeps on the free plan and needs ~1 minute to wake up, so we try 3 times
+def call_in_background(path, payloads):
+    # used for the chatbot's copy of our records, so saving and deleting don't have to wait for it.
+    # one thread sends them one after the other, all at once would be too much for the free plan
     def worker():
-        for attempt in range(1, 4):
-            # if the user deleted the record while we were waiting, don't bring it back in the chatbot
-            if attempt > 1 and path == "/embed_record" and not record_exists(payload["record_id"]):
-                return
-            try:
-                call_ai_service(path, payload)
-                return
-            except requests.exceptions.RequestException as e:
-                logger.warning("%s for record %s failed (try %d): %s", path, payload["record_id"], attempt, e)
-                time.sleep(10 * attempt)
-        logger.error("%s for record %s gave up, 'python manage.py reembed_records' fixes it", path, payload["record_id"])
+        for payload in payloads:
+            if not try_three_times(path, payload):
+                logger.error("%s for record %s gave up, 'python manage.py reembed_records' fixes it",
+                             path, payload["record_id"])
 
     threading.Thread(target=worker, daemon=True).start()
+
+
+def try_three_times(path, payload):
+    # the AI service sleeps on the free plan and needs ~1 minute to wake up
+    for attempt in range(1, 4):
+        # if the user deleted the record while we were waiting, don't bring it back in the chatbot
+        if attempt > 1 and path == "/embed_record" and not record_exists(payload["record_id"]):
+            return True
+        try:
+            call_ai_service(path, payload)
+            return True
+        except requests.exceptions.RequestException as e:
+            logger.warning("%s for record %s failed (try %d): %s", path, payload["record_id"], attempt, e)
+            time.sleep(10 * attempt)
+    return False
 
 
 def record_exists(record_id):

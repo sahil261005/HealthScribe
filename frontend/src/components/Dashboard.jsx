@@ -158,7 +158,8 @@ const Dashboard = ({ refreshKey, onAdd, safety, onDismissSafety, allergies, setA
 
     const doctorCount = new Set(records.map(r => doctorKey(r.doctor_name)).filter(Boolean)).size;
     const hasSafetyNote = safety && (safety.warnings.length > 0 || safety.notChecked?.length > 0);
-    const name = user?.username ? user.username.charAt(0).toUpperCase() + user.username.slice(1) : 'Your';
+    const username = user?.first_name || user?.username;
+    const name = username ? username.charAt(0).toUpperCase() + username.slice(1) : 'Your';
 
     return (
         <div className="pt-10 pb-24">

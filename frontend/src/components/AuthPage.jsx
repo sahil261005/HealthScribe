@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { useAuth } from '../context/AuthContext';
 import Logo from './Logo';
 import PrescriptionSheet from './PrescriptionSheet';
+import SampleButton from './SampleButton';
 
 function AuthPage({ startWithSignup = false }) {
     const isLoginMode = !startWithSignup;
@@ -105,6 +106,11 @@ function AuthPage({ startWithSignup = false }) {
                         {isLoginMode ? 'New here? ' : 'Already have an account? '}
                         <a href={isLoginMode ? '#signup' : '#login'} className="link">{isLoginMode ? 'Create an account' : 'Log in'}</a>
                     </p>
+
+                    <div className="mt-8 border-t border-line pt-6">
+                        <p className="text-[15px] text-soft mb-3">Only looking? No account needed.</p>
+                        <SampleButton className="btn btn-line w-full" />
+                    </div>
                 </div>
             </div>
 

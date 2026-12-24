@@ -1,6 +1,5 @@
 from django.http import JsonResponse
 from django.urls import path
-from rest_framework_simplejwt.views import TokenRefreshView
 
 from . import views
 
@@ -14,8 +13,9 @@ urlpatterns = [
     path('health', health),
 
     path('auth/register/', views.RegisterView.as_view()),
+    path('auth/sample/', views.SamplePatientView.as_view()),
     path('auth/login/', views.LoginView.as_view()),
-    path('auth/refresh/', TokenRefreshView.as_view()),
+    path('auth/refresh/', views.RefreshView.as_view()),
     path('auth/profile/', views.ProfileView.as_view()),
 
     path('save_record/', views.SaveRecordView.as_view()),

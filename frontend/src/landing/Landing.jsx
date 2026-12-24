@@ -1,5 +1,8 @@
+import { useEffect } from 'react';
 import { MotionConfig } from 'motion/react';
+import api from '../api';
 import Logo from '../components/Logo';
+import SampleButton from '../components/SampleButton';
 import { useAuth } from '../context/AuthContext';
 import Accuracy from './Accuracy';
 import AskDemo from './AskDemo';
@@ -14,6 +17,11 @@ import ShareSection from './ShareSection';
 
 const Landing = () => {
     const { isAuthenticated } = useAuth();
+
+    // the free server sleeps when nobody uses it. this wakes it up while the visitor is still reading
+    useEffect(() => {
+        api.get('health/').catch(() => {});
+    }, []);
 
     return (
         <MotionConfig reducedMotion="user">
@@ -44,9 +52,7 @@ const Landing = () => {
                         <a href={isAuthenticated ? '#records' : '#signup'} className="btn btn-primary h-12 px-6 text-base">
                             {isAuthenticated ? 'Open your records' : 'Add your first prescription'}
                         </a>
-                        <button type="button" onClick={() => document.getElementById('features').scrollIntoView({ behavior: 'smooth' })} className="btn h-12 px-5 text-base hover:bg-ink/5 max-sm:hidden">
-                            See what it can do
-                        </button>
+                        {!isAuthenticated && <SampleButton className="btn btn-line h-12 px-6 text-base" />}
                     </div>
                 </Hero>
                 <Features />
@@ -62,9 +68,12 @@ const Landing = () => {
                 <section className="bg-blue text-white">
                     <div className="max-w-page mx-auto px-5 sm:px-8 py-24 sm:py-32 flex flex-wrap items-end justify-between gap-10">
                         <h2 className="text-[clamp(40px,7vw,96px)] leading-[0.98] max-w-[11ch]">Start with the one in your bag</h2>
-                        <a href={isAuthenticated ? '#records' : '#signup'} className="btn bg-white text-ink h-14 px-8 text-lg hover:bg-paper">
-                            {isAuthenticated ? 'Open your records' : 'Create your account'}
-                        </a>
+                        <div className="flex flex-wrap gap-3">
+                            <a href={isAuthenticated ? '#records' : '#signup'} className="btn bg-white text-ink h-14 px-8 text-lg hover:bg-paper">
+                                {isAuthenticated ? 'Open your records' : 'Create your account'}
+                            </a>
+                            {!isAuthenticated && <SampleButton className="btn border border-white/60 text-white h-14 px-8 text-lg hover:bg-white/10" />}
+                        </div>
                     </div>
                 </section>
             </main>

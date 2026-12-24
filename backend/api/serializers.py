@@ -43,10 +43,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(source='user.id')
     username = serializers.CharField(source='user.username')
     email = serializers.CharField(source='user.email')
+    # only the sample patient has one
+    first_name = serializers.CharField(source='user.first_name')
 
     class Meta:
         model = UserProfile
-        fields = ['id', 'username', 'email', 'known_allergies']
+        fields = ['id', 'username', 'email', 'first_name', 'known_allergies', 'is_sample']
 
 
 class LoginSerializer(TokenObtainPairSerializer):

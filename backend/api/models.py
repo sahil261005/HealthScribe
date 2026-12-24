@@ -14,6 +14,8 @@ class UserProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     # comma separated, like "Penicillin,Latex"
     known_allergies = models.TextField(blank=True, default="")
+    # made up patient for visitors who only want to try the app
+    is_sample = models.BooleanField(default=False, db_default=False)
 
     def __str__(self):
         return self.user.username

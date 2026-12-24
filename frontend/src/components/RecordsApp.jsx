@@ -46,8 +46,21 @@ const RecordsApp = () => {
         toast('Record saved');
     };
 
+    const handleSignup = () => {
+        logout();
+        window.location.hash = 'signup';
+    };
+
     return (
         <div className={`min-h-dvh transition-[padding] duration-300 ${isChatOpen ? 'xl:pr-[420px]' : ''}`}>
+            {user?.is_sample && (
+                <div className="bg-ink text-white">
+                    <div className="max-w-page mx-auto px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-[15px]">
+                        <p>{user.first_name} is a made-up patient. This copy is only yours, so try everything. It gets deleted later.</p>
+                        <button type="button" onClick={handleSignup} className="underline underline-offset-4 decoration-white/50 hover:decoration-white">Create your own account</button>
+                    </div>
+                </div>
+            )}
             <header className="sticky top-0 z-30 bg-paper border-b border-line">
                 <div className="max-w-page mx-auto px-4 sm:px-8 h-[68px] flex items-center justify-between gap-3">
                     <a href="#home" aria-label="HealthScribe home"><Logo /></a>
