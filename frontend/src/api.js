@@ -117,11 +117,14 @@ aiService.interceptors.response.use(
         } else if (!error.response) {
             // network error — service is completely unreachable
             error.friendlyMessage = 'Cannot reach the AI service. It may be starting up (free tier). Please wait ~60 seconds and try again.';
+        } else if (error.response.status === 429 && !error.response.data?.detail) {
+            // our own rate limit (slowapi), it sends "error" and not "detail"
+            error.friendlyMessage = 'That was a bit fast. Please wait a minute and try again.';
         } else if (error.response?.data?.detail) {
             const detail = error.response.data.detail;
             const detailStr = typeof detail === 'string' ? detail : JSON.stringify(detail);
             if (detailStr.includes('429') || detailStr.includes('RESOURCE_EXHAUSTED') || detailStr.includes('Quota exceeded') || detailStr.includes('quota')) {
-                error.friendlyMessage = 'Daily AI quota exceeded for Gemini free tier. Please switch to Regional / Indian Scripts (Sarvam) or wait for quota reset.';
+                error.friendlyMessage = 'The AI limit for today is used up. Please try again later.';
             } else if (error.response.status === 503) {
                 error.friendlyMessage = detailStr || 'AI service is temporarily unavailable. Please try again shortly.';
             } else {

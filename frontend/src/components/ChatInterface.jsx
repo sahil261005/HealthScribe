@@ -1,213 +1,199 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowUp, X } from 'lucide-react';
 import { aiService } from '../api';
-import { useAuth } from '../context/AuthContext';
 
-const ChatInterface = () => {
-    const { user, getAccessToken } = useAuth();
-    const [isChatOpen, setIsChatOpen] = useState(false);
-    const [chatMessages, setChatMessages] = useState([
-        { sender: 'bot', text: "Hello! I'm your HealthScribe assistant. Ask me about your records." }
-    ]);
+const SUGGESTIONS = [
+    'What was my last blood pressure?',
+    'Which medicines am I taking now?',
+    'When did I last take an antibiotic?',
+];
+
+// the model answers with a bit of markdown. we only handle **bold** and lists,
+// and build normal react elements (no innerHTML), so an answer can never run code
+const FormattedText = ({ text }) => (
+    text.split('\n').filter(line => line.trim()).map((line, i) => {
+        const isListItem = /^\s*([-*•]|\d+\.)\s+/.test(line);
+        const parts = line.replace(/^\s*[-*•]\s+/, '').replace(/^#+\s*/, '').split(/\*\*(.+?)\*\*/g);
+        return (
+            <p key={i} className={isListItem ? 'pl-4 relative before:content-[""] before:absolute before:left-0 before:top-[0.68em] before:w-1.5 before:h-px before:bg-soft' : ''}>
+                {parts.map((part, j) => (j % 2 ? <strong key={j} className="font-semibold">{part}</strong> : part))}
+            </p>
+        );
+    })
+);
+
+const ChatInterface = ({ open, onClose, allergies, medicines }) => {
+    const [chatMessages, setChatMessages] = useState([]);
     const [userInput, setUserInput] = useState('');
-    const [isWaiting, setIsWaiting] = useState(false);
-    const messagesEndRef = useRef(null);
+    const [isWaiting, setIsWaiting] = useState(false); // nothing of the answer is here yet
+    const [isAnswering, setIsAnswering] = useState(false); // true until the whole answer is here
+    const [announcement, setAnnouncement] = useState('');
+    const listRef = useRef(null);
+    const inputRef = useRef(null);
 
-    // auto-scroll when new messages arrive or stream updates
+    // follow the answer while it's being written, but not if the user scrolled up to read something
     useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        const list = listRef.current;
+        if (!list) return;
+        const distance = list.scrollHeight - list.scrollTop - list.clientHeight;
+        if (distance < 160) list.scrollTop = list.scrollHeight;
     }, [chatMessages, isWaiting]);
 
-    const handleSendMessage = async () => {
-        const text = userInput.trim();
-        if (!text || isWaiting) return;
+    useEffect(() => {
+        if (open) inputRef.current?.focus();
+    }, [open]);
+
+    const handleSendMessage = async (question) => {
+        const text = (question || userInput).trim();
+        // a second question now would mix up the two answers
+        if (!text || isAnswering) return;
 
         setChatMessages(prev => [...prev, { sender: 'user', text }]);
         setUserInput('');
         setIsWaiting(true);
+        setIsAnswering(true);
 
-        const baseUrl = (aiService.defaults.baseURL || 'http://localhost:8001/').replace(/\/$/, '');
-        let accumulatedText = '';
-        let botMessageAdded = false;
+        let answer = '';
+        // the first piece adds a new message, after that the same message gets longer
+        const addToAnswer = (piece) => {
+            const isFirst = answer === '';
+            answer += piece;
+            setIsWaiting(false);
+            setChatMessages(prev => [...(isFirst ? prev : prev.slice(0, -1)), { sender: 'bot', text: answer }]);
+        };
 
         try {
-            // the AI service works out who we are from the login token
-            // (if the token expired this fails and we fall back to aiService below,
-            // which refreshes the token automatically)
-            const response = await fetch(`${baseUrl}/chat/stream`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${getAccessToken()}`,
-                },
-                body: JSON.stringify({
-                    query: text
-                })
-            });
+            // the server knows who we are from the login token
+            const response = await aiService.post('/chat/stream', {
+                query: text,
+                known_allergies: allergies,
+                current_medicines: medicines?.map(med => (med.dosage ? `${med.name} (${med.dosage})` : med.name)),
+            }, { adapter: 'fetch', responseType: 'stream' });
 
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                throw new Error(errorData.detail || `Server returned ${response.status}`);
-            }
-
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder('utf-8');
+            const reader = response.data.getReader();
+            const decoder = new TextDecoder();
             let buffer = '';
-
             while (true) {
                 const { done, value } = await reader.read();
                 if (done) break;
-
+                // a line can arrive in two halves, so the last one waits for the rest
                 buffer += decoder.decode(value, { stream: true });
                 const lines = buffer.split('\n');
-                buffer = lines.pop() || '';
-
+                buffer = lines.pop();
                 for (const line of lines) {
-                    const trimmed = line.trim();
-                    if (!trimmed || !trimmed.startsWith('data:')) continue;
-
-                    const dataStr = trimmed.replace(/^data:\s*/, '');
-                    if (dataStr === '[DONE]') break;
-
-                    try {
-                        const parsed = JSON.parse(dataStr);
-                        if (parsed.error) {
-                            throw new Error(parsed.error);
-                        }
-                        if (parsed.chunk) {
-                            accumulatedText += parsed.chunk;
-                            if (!botMessageAdded) {
-                                botMessageAdded = true;
-                                setIsWaiting(false);
-                                setChatMessages(prev => [...prev, { sender: 'bot', text: accumulatedText }]);
-                            } else {
-                                setChatMessages(prev => {
-                                    const updated = [...prev];
-                                    updated[updated.length - 1] = {
-                                        sender: 'bot',
-                                        text: accumulatedText
-                                    };
-                                    return updated;
-                                });
-                            }
-                        }
-                    } catch (parseErr) {
-                        if (parseErr.message && !parseErr.message.includes('JSON')) {
-                            throw parseErr;
-                        }
-                    }
+                    const data = line.replace(/^data:/, '').trim();
+                    if (!data || data === '[DONE]') continue;
+                    const { chunk, error } = JSON.parse(data);
+                    if (error) throw new Error(error);
+                    if (chunk) addToAnswer(chunk);
                 }
             }
-
-            if (!botMessageAdded) {
-                setIsWaiting(false);
-                setChatMessages(prev => [...prev, { sender: 'bot', text: 'No response received from assistant.' }]);
-            }
-
+            if (!answer) addToAnswer('No answer came back. Please try again.');
         } catch (error) {
-            console.error('Streaming chat failed, falling back to standard endpoint:', error);
-            // Fallback to standard /chat endpoint via aiService if streaming endpoint fails
-            if (!botMessageAdded) {
-                try {
-                    const res = await aiService.post('/chat', {
-                        query: text
-                    });
-                    const answer = res.data.answer || 'No response from the assistant.';
-                    setChatMessages(prev => [...prev, { sender: 'bot', text: answer }]);
-                } catch (fallbackError) {
-                    setChatMessages(prev => [
-                        ...prev,
-                        { sender: 'bot', text: fallbackError.friendlyMessage || error.message || 'Connection error. Is the AI service running?' }
-                    ]);
-                }
-            } else {
-                setChatMessages(prev => {
-                    const updated = [...prev];
-                    updated[updated.length - 1] = {
-                        sender: 'bot',
-                        text: accumulatedText ? `${accumulatedText}\n\n[Connection lost]` : (error.message || 'Error')
-                    };
-                    return updated;
-                });
-            }
+            console.error('Chat failed:', error);
+            addToAnswer(answer ? '\n\n[Connection lost]' : (error.friendlyMessage || 'The assistant is not available right now. Please try again in a minute.'));
         } finally {
             setIsWaiting(false);
+            setIsAnswering(false);
+            // screen readers get the finished answer once, not every little piece of it
+            setAnnouncement(answer);
         }
     };
 
     const handleClearChat = async () => {
         try {
             await aiService.post('/chat/clear');
-        } catch {
-            // not a big deal if clear fails
+            setChatMessages([]);
+        } catch (error) {
+            setChatMessages(prev => [...prev, { sender: 'bot', text: error.friendlyMessage || 'Could not clear the chat. Please try again.' }]);
         }
-        setChatMessages([{ sender: 'bot', text: 'Chat cleared. Ask me anything!' }]);
     };
 
     const handleKeyDown = (e) => {
-        if (e.key === 'Enter') handleSendMessage();
+        // isComposing: with a hindi or marathi keyboard, enter also picks a word
+        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            handleSendMessage();
+        }
     };
 
-    if (!isChatOpen) {
-        return (
-            <button onClick={() => setIsChatOpen(true)} className="chat-fab">
-                💬
-            </button>
-        );
-    }
-
     return (
-        <div className="chat-window">
-            <div className="chat-header">
-                <div className="chat-header-info">
-                    <span className="chat-bot-name">HealthScribe Assistant</span>
-                    <span className="chat-bot-status">{user?.username}</span>
-                </div>
-                <div className="chat-header-actions">
-                    <button onClick={handleClearChat} className="btn-close" title="Clear chat">
-                        Clear
-                    </button>
-                    <button onClick={() => setIsChatOpen(false)} className="btn-close" title="Close">
-                        ✕
-                    </button>
-                </div>
-            </div>
-            
-            <div className="chat-messages">
-                {chatMessages.map((msg, idx) => (
-                    <div key={idx} className={`message-bubble ${msg.sender}-message`}>
-                        {msg.text}
-                    </div>
-                ))}
-
-                {isWaiting && (
-                    <div className="message-bubble bot-message">
-                        <span className="typing-dot typing-dot-1"></span>
-                        <span className="typing-dot typing-dot-2"></span>
-                        <span className="typing-dot typing-dot-3"></span>
-                    </div>
-                )}
-
-                <div ref={messagesEndRef} />
-            </div>
-
-            <div className="chat-input-area">
-                <input 
-                    className="chat-input" 
-                    placeholder="Ask a question..." 
-                    value={userInput} 
-                    onChange={e => setUserInput(e.target.value)} 
-                    onKeyDown={handleKeyDown}
-                    disabled={isWaiting}
-                />
-                <button
-                    onClick={handleSendMessage}
-                    disabled={isWaiting || !userInput.trim()}
-                    className="btn-send"
+        <AnimatePresence>
+            {open && (
+                <motion.aside
+                    initial={{ x: '100%' }}
+                    animate={{ x: 0 }}
+                    exit={{ x: '100%' }}
+                    transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                    className="fixed z-40 inset-y-0 right-0 w-full sm:w-[420px] bg-white border-l border-line flex flex-col"
+                    aria-label="Ask your records"
+                    onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}
                 >
-                    →
-                </button>
-            </div>
-        </div>
+                    <div className="h-[68px] shrink-0 flex items-center justify-between pl-5 pr-3 border-b border-line">
+                        <h2 className="text-xl">Ask your records</h2>
+                        <div className="flex items-center gap-1">
+                            {chatMessages.length > 0 && <button type="button" onClick={handleClearChat} disabled={isAnswering} className="btn btn-small text-soft hover:text-ink">Clear</button>}
+                            <button type="button" onClick={onClose} className="icon-btn" aria-label="Close"><X size={20} /></button>
+                        </div>
+                    </div>
+
+                    <div ref={listRef} className="flex-1 overflow-y-auto overscroll-contain px-5 py-6 space-y-5">
+                        {chatMessages.length === 0 && (
+                            <div>
+                                <p className="text-soft mb-4">Answers come only from the records you saved. If something isn't in there, it says so.</p>
+                                <ul className="border-t border-line">
+                                    {SUGGESTIONS.map(question => (
+                                        <li key={question} className="border-b border-line">
+                                            <button type="button" onClick={() => handleSendMessage(question)} className="w-full text-left py-3.5 hover:text-blue transition-colors">{question}</button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+
+                        {chatMessages.map((msg, idx) => (
+                            <motion.div
+                                key={idx}
+                                initial={{ opacity: 0, y: 8 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.18 }}
+                                className={msg.sender === 'user' ? 'ml-auto w-fit max-w-[85%] bg-blue text-white rounded-lg rounded-br-sm px-4 py-2.5' : 'space-y-2 max-w-[95%]'}
+                            >
+                                {msg.sender === 'user' ? msg.text : <FormattedText text={msg.text} />}
+                            </motion.div>
+                        ))}
+
+                        {isWaiting && (
+                            <p className="text-soft flex items-center gap-2">
+                                Looking through your records
+                                <span className="flex gap-1" aria-hidden="true">
+                                    {[0, 0.15, 0.3].map(delay => <span key={delay} className="w-1.5 h-1.5 rounded-full bg-soft" style={{ animation: `typing 1.1s ${delay}s infinite` }} />)}
+                                </span>
+                            </p>
+                        )}
+                    </div>
+                    <p className="sr-only" role="status">{announcement}</p>
+
+                    <div className="p-4 border-t border-line">
+                        <div className="flex gap-2">
+                            <input
+                                ref={inputRef}
+                                className="field"
+                                placeholder="Ask about a medicine, visit or reading"
+                                aria-label="Your question"
+                                maxLength={2000}
+                                value={userInput}
+                                onChange={e => setUserInput(e.target.value)}
+                                onKeyDown={handleKeyDown}
+                            />
+                            <button type="button" onClick={() => handleSendMessage()} disabled={isAnswering || !userInput.trim()} className="btn btn-primary px-3" aria-label="Send"><ArrowUp size={20} /></button>
+                        </div>
+                        <p className="text-sm text-soft mt-2.5">It can make mistakes and is not a doctor.</p>
+                    </div>
+                </motion.aside>
+            )}
+        </AnimatePresence>
     );
 };
 

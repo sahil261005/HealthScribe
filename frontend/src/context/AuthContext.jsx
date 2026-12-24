@@ -33,11 +33,16 @@ export const AuthProvider = ({ children }) => {
                     });
 
                     setUser(response.data);
-                } catch {
-                    // token is bad, clear it
-                    console.log('Saved token is invalid, clearing...');
-                    localStorage.removeItem('access_token');
-                    localStorage.removeItem('refresh_token');
+                    localStorage.setItem('username', response.data.username);
+                } catch (error) {
+                    // only log out if the server said the token is bad. if the backend is just
+                    // slow (render free tier waking up) the token is still fine, keep it
+                    if (error.response?.status === 401) {
+                        localStorage.removeItem('access_token');
+                        localStorage.removeItem('refresh_token');
+                    } else {
+                        setUser({ username: localStorage.getItem('username') || 'you' });
+                    }
                 }
             }
 
@@ -61,6 +66,7 @@ export const AuthProvider = ({ children }) => {
             localStorage.setItem('access_token', tokens.access);
             localStorage.setItem('refresh_token', tokens.refresh);
 
+            localStorage.setItem('username', userData.username);
             setUser({
                 id: userData.id,
                 username: userData.username,
@@ -73,6 +79,8 @@ export const AuthProvider = ({ children }) => {
             const errorMessage = error.response?.data?.username?.[0]
                 || error.response?.data?.email?.[0]
                 || error.response?.data?.password?.[0]
+                || (error.response?.status === 429 && 'Too many new accounts from here. Please try again later.')
+                || (!error.response && 'Cannot reach the server. It may be waking up, please try again in a minute.')
                 || 'Registration failed. Please try again.';
             setError(errorMessage);
             return { success: false, error: errorMessage };
@@ -101,12 +109,19 @@ export const AuthProvider = ({ children }) => {
             });
 
             setUser(profileResponse.data);
+            localStorage.setItem('username', profileResponse.data.username);
 
             return { success: true };
 
         } catch (error) {
-            const errorMessage = error.response?.data?.detail
-                || 'Invalid username or password.';
+            let errorMessage = 'Wrong username or password.';
+            if (!error.response) {
+                errorMessage = 'Cannot reach the server. It may be waking up, please try again in a minute.';
+            } else if (error.response.status === 429) {
+                errorMessage = 'Too many tries. Please wait a minute and try again.';
+            } else if (error.response.status >= 500) {
+                errorMessage = 'The server had a problem. Please try again.';
+            }
             setError(errorMessage);
             return { success: false, error: errorMessage };
         }
@@ -115,12 +130,11 @@ export const AuthProvider = ({ children }) => {
     const logout = () => {
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');
+        localStorage.removeItem('username');
+        sessionStorage.clear(); // medicine warnings, see RecordsApp
+        window.location.hash = '';
         setUser(null);
         setError(null);
-    };
-
-    const getAccessToken = () => {
-        return localStorage.getItem('access_token');
     };
 
     const authContextValue = {
@@ -130,8 +144,7 @@ export const AuthProvider = ({ children }) => {
         isAuthenticated: !!user,
         register,
         login,
-        logout,
-        getAccessToken
+        logout
     };
 
     return (

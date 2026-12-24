@@ -1,3 +1,148 @@
-html, body {
-  height: 100%;
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background: theme('colors.paper');
+    color: theme('colors.ink');
+    scroll-padding-top: 88px;
+  }
+
+  body {
+    font-family: theme('fontFamily.sans');
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3 {
+    font-family: theme('fontFamily.display');
+    font-weight: 500;
+    letter-spacing: -0.025em;
+    line-height: 1.05;
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background: theme('colors.marker');
+    color: theme('colors.ink');
+  }
+
+  :focus-visible {
+    outline: 2px solid theme('colors.blue.DEFAULT');
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded px-4 h-11 text-[15px] font-medium whitespace-nowrap;
+    transition: background-color 150ms, color 150ms, border-color 150ms, transform 150ms;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { @apply opacity-50 cursor-not-allowed; }
+  .btn-primary { @apply bg-blue text-white; }
+  .btn-primary:hover:not(:disabled) { @apply bg-blue-dark; }
+  .btn-line { @apply border border-ink/25 text-ink bg-transparent; }
+  .btn-line:hover:not(:disabled) { @apply border-ink bg-white; }
+  .btn-danger { @apply bg-alert text-white; }
+  .btn-danger:hover:not(:disabled) { filter: brightness(0.9); }
+  .btn-small { @apply h-9 px-3 text-sm; }
+
+  .icon-btn {
+    @apply inline-flex items-center justify-center w-10 h-10 rounded text-soft;
+    transition: background-color 150ms, color 150ms;
+  }
+  .icon-btn:hover { @apply text-ink bg-ink/5; }
+
+  .field {
+    @apply w-full rounded border border-line bg-white px-3 h-11 text-[15px] text-ink;
+    transition: border-color 150ms, box-shadow 150ms;
+  }
+  .field::placeholder { color: #6B7B87; }
+  .field:hover { border-color: #A9B7C1; }
+  .field:focus { outline: none; border-color: theme('colors.blue.DEFAULT'); box-shadow: 0 0 0 3px rgba(11, 98, 196, 0.16); }
+
+  /* what the AI read. the marker goes over it once when the form shows up */
+  .from-document {
+    border-color: #D9C25A;
+    background: linear-gradient(theme('colors.marker / 32%'), theme('colors.marker / 32%')) no-repeat white;
+    animation: marker-fill 600ms 350ms cubic-bezier(0.65, 0, 0.35, 1) backwards;
+  }
+
+  .field-label { @apply block text-sm font-medium text-ink mb-1.5; }
+
+  /* highlighter behind a few words. slightly crooked on purpose, like a real marker */
+  .marked {
+    position: relative;
+    isolation: isolate;
+    white-space: nowrap;
+  }
+  .marked::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 8% -0.14em 2%;
+    background: theme('colors.marker');
+    border-radius: 0.2em 0.5em 0.25em 0.6em;
+    transform: rotate(-0.6deg);
+    transform-origin: left center;
+  }
+  .marked-draw::before { animation: marker-draw 700ms 500ms cubic-bezier(0.65, 0, 0.35, 1) backwards; }
+
+  .link {
+    @apply text-blue font-medium underline underline-offset-4 decoration-blue/40;
+    transition: text-decoration-color 150ms;
+  }
+  .link:hover { text-decoration-color: currentColor; }
+
+  /* popups (native dialog element) */
+  dialog.popup {
+    @apply bg-white text-ink rounded-lg p-0 m-auto;
+    max-height: min(92dvh, 900px);
+    max-width: calc(100vw - 24px);
+    box-shadow: 0 30px 80px -20px rgba(15, 30, 43, 0.45);
+  }
+  dialog.popup[open] { animation: popup-in 280ms cubic-bezier(0.22, 1, 0.36, 1); }
+  /* the "add a record" page, as big as the screen */
+  dialog.popup-page {
+    @apply bg-paper text-ink p-0 m-0 overflow-y-auto overscroll-contain;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+  }
+  dialog.popup-page[open] { animation: page-in 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+  dialog.popup::backdrop { background: rgba(15, 30, 43, 0.5); animation: fade-in 200ms; }
+}
+
+@keyframes marker-draw { from { transform: rotate(-0.6deg) scaleX(0); } }
+@keyframes marker-fill { from { background-size: 0 100%; } to { background-size: 100% 100%; } }
+@keyframes page-in { from { opacity: 0; transform: translateY(40px); } }
+@keyframes popup-in { from { opacity: 0; transform: translateY(18px); } }
+@keyframes fade-in { from { opacity: 0; } }
+/* light bar that moves over the document while the AI reads it */
+@keyframes scan { 0% { top: 0; } 50% { top: 100%; } 100% { top: 0; } }
+/* pen strokes that show up one after another */
+@keyframes ink { from { opacity: 0; } }
+/* the finger next to "move over the handwriting" */
+@keyframes point { 0%, 60%, 100% { transform: translate(0, 0); } 30% { transform: translate(-3px, -5px) rotate(-8deg); } }
+@keyframes typing { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-4px); } }
+
+/* people who turned animations off in their system settings */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* doctors print the shared page */
+@media print {
+  html { background: white; }
+  .no-print { display: none !important; }
 }
