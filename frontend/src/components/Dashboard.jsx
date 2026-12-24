@@ -3,13 +3,14 @@ import { Share2, TriangleAlert, X } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../api';
 import { useAuth } from '../context/AuthContext';
+import { findProblems } from '../safety';
 import { doctorKey, formatDate, getVitals, joinWords } from '../utils';
 import DoctorComparison from './DoctorComparison';
 import FirstRecord from './FirstRecord';
 import HealthNow from './HealthNow';
 import LabResults, { latestResults } from './LabResults';
 import MedicineHistory from './MedicineHistory';
-import SafetySection, { findProblems } from './SafetySection';
+import SafetySection from './SafetySection';
 import ShareDialog from './ShareDialog';
 import VisitList from './VisitList';
 
@@ -183,7 +184,7 @@ const Dashboard = ({ refreshKey, onAdd, safety, onDismissSafety, allergies, setA
                     onOpenVisit={openVisit}
                     isPaused={isCovered}
                 />
-                <DoctorComparison records={records} />
+                <DoctorComparison check={check} onTaking={handleTaking} onOpenVisit={openVisit} onShare={() => setIsShareOpen(true)} />
                 <MedicineHistory records={records} medicines={check?.medicines} onTaking={handleTaking} onOpenVisit={openVisit} selectedId={selectedId} />
                 <LabResults records={records} onOpenVisit={openVisit} />
                 <VisitList records={records} openId={openVisitId} onToggle={setOpenVisitId} onDeleted={load} />

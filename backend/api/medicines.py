@@ -37,6 +37,17 @@ ASK_AFTER_DAYS = 90
 # and after a year without an answer or a new prescription we stop asking
 FORGET_AFTER_DAYS = 365
 
+# the patient takes these now. "ask" counts too, a warning too many is better than missing one
+TAKEN_NOW = ["active", "ask"]
+
+# the same problem in other words. only the common ones, everything else has to match exactly
+SAME_PROBLEM = [
+    ["high blood pressure", "hypertension", "htn", "high bp", "raised blood pressure"],
+    ["diabetes", "type 2 diabetes", "diabetes mellitus", "high blood sugar", "dm", "t2dm"],
+    ["acidity", "acid reflux", "gerd", "heartburn", "gastritis"],
+    ["sore throat", "throat infection", "pharyngitis", "throat pain"],
+]
+
 
 # ---------- what is inside a medicine ----------
 
@@ -136,9 +147,19 @@ def get_ingredients(med):
     return split_ingredients(med.ingredients) or [clean_name(med.name)]
 
 
-def get_doctor(med):
-    # "Dr. Shah" and "shah" are the same doctor
-    return re.sub(r"^dr\b\.?\s*", "", med.record.doctor_name.lower().strip())
+def get_doctor(name):
+    # "Dr. Shah", "shah" and "Dr. Shah, MBBS, MD" are the same doctor
+    name = re.sub(r"^dr\b[.\s]*", "", name.lower().strip())
+    return re.split(r"[\s,(]+(?:m\.?b\.?b\.?s|m\.?d|m\.?s|d\.?n\.?b)\b", name)[0].strip(" .,")
+
+
+def get_problem(reason):
+    # "for hypertension" and "High BP" are the same problem
+    problem = re.sub(r"^for\s+", "", reason.lower().strip())
+    for names in SAME_PROBLEM:
+        if problem in names:
+            return names[0]
+    return problem
 
 
 def is_replaced(med, newer_medicines):
@@ -149,7 +170,7 @@ def is_replaced(med, newer_medicines):
     for newer in newer_medicines:
         if newer.short_name == med.short_name:
             return True
-        if get_doctor(med) and get_doctor(newer) == get_doctor(med):
+        if med.doctor and newer.doctor == med.doctor:
             same_doctor += get_ingredients(newer)
     return all(ingredient in same_doctor for ingredient in get_ingredients(med))
 
@@ -181,10 +202,13 @@ def get_status(med, newer_medicines):
 
 def get_medicine_history(user):
     # every medicine of the user, newest first, with its status
-    medicines = HealthEntity.objects.filter(record__user=user, type="MEDICINE").select_related("record")
+    medicines = HealthEntity.objects.filter(record__user=user, type="MEDICINE")
+    medicines = medicines.select_related("record", "related_symptom")
     medicines = sorted(medicines, key=lambda med: med.record.day(), reverse=True)
     for med in medicines:
         med.short_name = clean_name(med.name)
+        med.doctor = get_doctor(med.record.doctor_name)
+        med.problem = get_problem(med.related_symptom.name if med.related_symptom else med.reason)
     for med in medicines:
         newer = [other for other in medicines if other.record.day() > med.record.day()]
         med.status, med.until = get_status(med, newer)
@@ -192,8 +216,7 @@ def get_medicine_history(user):
 
 
 def get_current(medicines):
-    # "ask" counts too. a warning too many is better than missing one
-    return [med for med in medicines if med.status in ("active", "ask")]
+    return [med for med in medicines if med.status in TAKEN_NOW]
 
 
 # ---------- problems between medicines ----------
@@ -241,3 +264,70 @@ def find_not_checked(medicines):
     known.update(Interaction.objects.filter(drug_b__in=ingredients).values_list("drug_b", flat=True).distinct())
     return [med.name for med in medicines
             if not is_for_skin(med.name) and not all(i in known for i in get_ingredients(med))]
+
+
+# ---------- what changed between doctors ----------
+
+def shares_ingredient(med, old):
+    return any(ingredient in get_ingredients(old) for ingredient in get_ingredients(med))
+
+
+def get_change(med, old):
+    # what an older medicine from another doctor has to do with the one the patient takes now
+    if is_for_skin(med.name) != is_for_skin(old.name):
+        return None  # a gel and a tablet are not a double dose, even with the same ingredient
+
+    same_inside = shares_ingredient(med, old)
+    same_problem = med.problem != "" and med.problem == old.problem
+
+    if old.status in TAKEN_NOW and same_inside:
+        return "twice"
+    if old.status in TAKEN_NOW and same_problem:
+        return "both"
+
+    # the patient stopped the old one, so the new one took its place
+    days_ago = (date.today() - old.record.day()).days
+    if old.status == "stopped" and days_ago <= FORGET_AFTER_DAYS and (same_inside or same_problem):
+        return "changed"
+    # the same medicine, but the new doctor wrote another dose
+    if old.status == "replaced" and old.short_name == med.short_name and old.value.lower() != med.value.lower():
+        return "changed"
+    return None
+
+
+def find_changes(medicines):
+    # doctors don't see what other doctors prescribe. so every medicine the patient takes now
+    # is compared with the older ones from other doctors.
+    # medicines = the answer of get_medicine_history(), newest first
+    changes = []
+    for position, med in enumerate(medicines):
+        if med.status not in TAKEN_NOW or not med.doctor:
+            continue
+        older = [old for old in medicines[position + 1:] if old.doctor and old.doctor != med.doctor]
+        # these doctors gave the same ingredient, so their other medicines are meant to go with it
+        know_about_it = [old.doctor for old in older if shares_ingredient(med, old)]
+
+        found = {"twice": [], "both": [], "changed": []}
+        seen = []
+        for old in older:
+            if old.short_name in seen:
+                continue
+            seen.append(old.short_name)  # only the last time it was prescribed counts
+            kind = get_change(med, old)
+            if kind == "both" and old.doctor in know_about_it:
+                continue
+            if kind:
+                found[kind].append(old)
+
+        for kind, before in found.items():
+            if before:
+                inside_before = [ingredient for old in before for ingredient in get_ingredients(old)]
+                changes.append({
+                    "kind": kind,
+                    "now": med.id,
+                    "before": [old.id for old in before],
+                    "ingredients": [i for i in get_ingredients(med) if i in inside_before]
+                })
+    # the most important ones first
+    changes.sort(key=lambda change: ["twice", "both", "changed"].index(change["kind"]))
+    return changes

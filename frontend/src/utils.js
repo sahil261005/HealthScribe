@@ -7,8 +7,8 @@ export const formatDoctorName = (name) => {
     return `Dr. ${trimmed}`;
 };
 
-// "Dr Shah", "Dr. Shah" and "shah" are the same doctor
-export const doctorKey = (name) => (name || '').toLowerCase().replace(/^dr\b\.?/, '').replace(/[^\p{L}\p{M}]+/gu, ' ').trim();
+// "Dr Shah", "shah" and "Dr. Shah, MBBS, MD" are the same doctor
+export const doctorKey = (name) => (name || '').toLowerCase().replace(/^dr\b\.?/, '').replace(/(\S)[\s,(]+(m\.?b\.?b\.?s|m\.?d|m\.?s|d\.?n\.?b)\b.*/, '$1').replace(/[^\p{L}\p{M}]+/gu, ' ').trim();
 
 export const formatDate = (value) => {
     if (!value) return '';
@@ -60,18 +60,6 @@ export const parseRange = (text) => {
     if (numbers.length >= 2 && numbers[1] > numbers[0]) return [numbers[0], numbers[1]];
     if (numbers.length === 1 && /<|up to|below|less/i.test(text)) return [0, numbers[0]];
     return null;
-};
-
-// doctors write the same problem in different ways. only the common ones, everything else has to match exactly
-const SAME_PROBLEM = [
-    ['high blood pressure', 'hypertension', 'htn', 'high bp', 'raised blood pressure'],
-    ['diabetes', 'type 2 diabetes', 'diabetes mellitus', 'high blood sugar', 'dm', 't2dm'],
-    ['acidity', 'acid reflux', 'gerd', 'heartburn', 'gastritis'],
-    ['sore throat', 'throat infection', 'pharyngitis', 'throat pain'],
-];
-export const problemKey = (text) => {
-    const problem = (text || '').toLowerCase().replace(/^for\s+/, '').trim();
-    return SAME_PROBLEM.find(names => names.includes(problem))?.[0] || problem;
 };
 
 // "1-0-1" -> "1 in the morning, 1 at night". empty if it's written in any other way

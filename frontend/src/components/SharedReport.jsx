@@ -2,15 +2,18 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Printer } from 'lucide-react';
 import { formatDate, formatDoctorName } from '../utils';
+import DoctorSummary from './DoctorSummary';
 import { LabTable } from './LabResults';
 import Logo from './Logo';
 
 const VITAL_NAMES = { bp: 'BP', pulse: 'Pulse', temp: 'Temp' };
 
-// what a doctor sees when they open the link. made to be read in a minute and to print well
+// what a doctor sees when they open the link: first one page with the most important things, made to be read
+// in a minute and to print well. every single visit is behind a button
 const SharedReport = ({ token }) => {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
+    const [showVisits, setShowVisits] = useState(false);
 
     useEffect(() => {
         const fetchReport = async () => {
@@ -64,13 +67,13 @@ const SharedReport = ({ token }) => {
                     <button type="button" onClick={() => window.print()} className="btn btn-line"><Printer size={17} />Print</button>
                 </div>
 
-                <h1 className="text-[clamp(36px,6vw,56px)] mt-14 capitalize">{data.patient_name}</h1>
+                <h1 className="text-[clamp(36px,6vw,56px)] mt-10 print:mt-0 capitalize">{data.patient_name}</h1>
                 <p className="text-soft mt-3">
                     {records.length} {records.length === 1 ? 'visit' : 'visits'}
-                    {records.length > 0 && `, ${formatDate(records[records.length - 1].date)} to ${formatDate(records[0].date)}`}. Read from the patient's own documents and checked by them, not by a doctor.
+                    {records.length > 0 && `, ${formatDate(records[records.length - 1].date)} to ${formatDate(records[0].date)}`}. Opened on {formatDate(new Date())}. Read from the patient's own documents and checked by them, not by a doctor.
                 </p>
 
-                <div className="border-y-2 border-alert py-4 mt-8">
+                <div className="border-y-2 border-alert py-4 print:py-2 mt-8 print:mt-5">
                     <p className="text-sm text-soft">Known allergies</p>
                     <p className="font-display text-[26px] leading-tight text-alert">{allergies.length > 0 ? allergies.join(', ') : 'None recorded'}</p>
                     {otherAllergies.length > 0 && (
@@ -78,7 +81,13 @@ const SharedReport = ({ token }) => {
                     )}
                 </div>
 
-                <ol className="mt-4">
+                {data.safety && <DoctorSummary records={records} check={data.safety} />}
+
+                <button type="button" onClick={() => setShowVisits(!showVisits)} aria-expanded={showVisits} className="btn btn-line mt-10 no-print">
+                    {showVisits ? 'Hide the visits' : `Show ${records.length === 1 ? 'the visit' : `all ${records.length} visits`}`}
+                </button>
+
+                {showVisits && <ol className="mt-4">
                     {records.map(record => {
                         const vitals = record.vitals.filter(v => v.value);
                         return (
@@ -103,7 +112,7 @@ const SharedReport = ({ token }) => {
                             </li>
                         );
                     })}
-                </ol>
+                </ol>}
             </div>
         </main>
     );

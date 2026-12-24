@@ -17,8 +17,10 @@ about your own history ("what was my last BP?", "which antibiotics have I taken?
   "Still taking this?" when it can't tell.
 - **Chat with your records** - a RAG chatbot that only answers from your own records and says
   "I don't have that information" when something isn't there.
-- **Shows what changed between doctors** - the same medicine under another brand name, a changed dose, something added or missing.
-- **Share with a doctor** - a private link + QR code to your health summary (expires after 7 days, can be turned off).
+- **Compares your doctors** - they don't see each other's prescriptions, so it shows where they overlap: the same ingredient
+  twice, two medicines for one problem, or a changed dose.
+- **One page for the next doctor** - a private link + QR code. First what you take now, allergies, clashes, changes and lab
+  results outside the normal range, then all visits (expires after 7 days, can be turned off).
 
 HealthScribe is a portfolio project and not medical advice.
 
@@ -72,6 +74,7 @@ copy is deleted afterwards.
   interactions between ingredients.
 - A newer prescription only replaces an older one if it's the same medicine or from the same doctor. Two doctors may not know
   about each other, so in that case both stay and the patient sees the double ingredient.
+- Every medicine taken now is compared with older ones from other doctors (`find_changes`), by ingredient and by problem.
 - Gemini is only used to explain a known interaction in one simple sentence, when the patient asks. The sentence is saved, so
   it's only written once.
 

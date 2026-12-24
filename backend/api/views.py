@@ -15,8 +15,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .ai_service import call_ai_service, call_in_background
-from .medicines import (find_allergy, find_clashes, find_ingredients, find_not_checked, get_current,
-                        get_medicine_history, means_no_allergy, prepare_allergies, split_ingredients)
+from .medicines import (find_allergy, find_changes, find_clashes, find_ingredients, find_not_checked, get_current,
+                        get_medicine_history, get_problem, means_no_allergy, prepare_allergies, split_ingredients)
 from .models import HealthEntity, Interaction, MedicalRecord, ShareableLink, UserProfile
 from .serializers import LoginSerializer, UserProfileSerializer, UserRegistrationSerializer
 
@@ -197,11 +197,13 @@ def serialize_record(record, allergies=()):
     medicines = []
     for med in by_type['MEDICINE']:
         ingredients = split_ingredients(med.ingredients)
+        reason = med.related_symptom.name if med.related_symptom else med.reason
         medicines.append({
             "name": med.name,
             "dosage": med.value,
-            # the name of the symptom if we found one, so "for fever" and "Fever" are the same on the charts
-            "reason": med.related_symptom.name if med.related_symptom else med.reason,
+            "reason": reason,
+            # so "High BP" and "Hypertension" are in the same row on the time line
+            "problem": get_problem(reason),
             "ingredients": ingredients,
             "allergy": find_allergy(med.name, ingredients, allergies)
         })
@@ -294,7 +296,7 @@ class TranscriptView(APIView):
 # ---------- medicine safety ----------
 
 def build_safety_answer(user):
-    # everything the safety part of the dashboard shows
+    # everything we know about the medicines. the dashboard and the doctor's summary both show it
     history = get_medicine_history(user)
     current = get_current(history)
     clashes, duplicates = find_clashes(current)
@@ -315,6 +317,7 @@ def build_safety_answer(user):
         } for med in history],
         "clashes": clashes,
         "duplicates": duplicates,
+        "changes": find_changes(history),
         "not_checked": find_not_checked(current)
     }
 
@@ -416,5 +419,6 @@ class SharedReportView(APIView):
         return Response({
             "patient_name": link.user.username,
             "known_allergies": get_allergies(link.user),
+            "safety": build_safety_answer(link.user),
             "records": serialize_all_records(link.user)
         })

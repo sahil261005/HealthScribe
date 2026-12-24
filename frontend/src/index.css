@@ -144,5 +144,7 @@
 /* doctors print the shared page */
 @media print {
   html { background: white; }
+  /* so the summary fits on one page */
+  main { zoom: 0.68; }
   .no-print { display: none !important; }
 }

@@ -6,7 +6,7 @@ import MiniSheet from './MiniSheet';
 // every row is one ingredient: the medicine it's in from the first doctor (left) and from the second (right)
 const PROBLEMS = [
     {
-        name: 'High blood pressure', short: 'Only other names', icon: Check, tone: 'text-ok', verdict: 'They agree',
+        name: 'High blood pressure', short: 'Only other names', icon: Check, tone: 'text-ok', verdict: 'One tablet instead of two',
         sheets: [
             { id: 4, doctor: 'Dr. Meera Iyer', date: '2026-03-18', hand: ['Telma 40  1-0-0', 'Amlong 5  0-0-1'] },
             { id: 5, doctor: 'Dr. Rohan Deshmukh', date: '2026-05-21', hand: ['Telma AM  1-0-0'] },
@@ -111,7 +111,7 @@ const CompareDoctors = () => {
                 <div className="grid lg:grid-cols-[1.1fr_1fr] gap-x-20 gap-y-6 items-end">
                     <h2 className="text-[clamp(36px,5vw,60px)] max-w-[13ch]">Two doctors, two prescriptions, one problem</h2>
                     <p className="text-lg text-soft max-w-[48ch]">
-                        When you see more than one doctor for the same thing, it's hard to tell if they agree. HealthScribe finds those visits, compares what's inside the medicines, and shows what is the same under another name, what was added and what is missing.{has3d && ' Point at a capsule to look inside.'}
+                        Your doctors don't see each other's prescriptions. HealthScribe compares what's inside the medicines, and tells you when you have the same thing twice, two medicines for one problem, or when one took the place of another.{has3d && ' Point at a capsule to look inside.'}
                     </p>
                 </div>
 

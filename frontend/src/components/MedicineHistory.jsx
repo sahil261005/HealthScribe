@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { formatDate, formatDoctorName, isTaken, problemKey } from '../utils';
+import { formatDate, formatDoctorName, isTaken } from '../utils';
 import { useWidth } from './useWidth';
 
 const MAX_GROUPS = 4;
@@ -24,7 +24,7 @@ const MedicineHistory = ({ records, medicines: checked = [], onTaking, onOpenVis
     const groups = {};
     records.forEach(record => {
         (record.medicines || []).forEach(med => {
-            const key = problemKey(med.reason) || 'other';
+            const key = med.problem || med.reason || 'other'; // the made up patient on the landing page has no problem
             if (!groups[key]) groups[key] = { name: med.reason || 'Other', medicines: {} };
             const name = med.name.toLowerCase().trim();
             if (!groups[key].medicines[name]) groups[key].medicines[name] = { name: med.name, visits: [] };

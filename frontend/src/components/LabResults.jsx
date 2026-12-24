@@ -59,11 +59,12 @@ export const LabTable = ({ results, onOpenVisit }) => (
             <li key={i} className="grid grid-cols-[1fr_auto] sm:grid-cols-[1.2fr_1fr_1.3fr_80px] gap-x-6 gap-y-1 items-center py-3.5 border-b border-line last:border-0">
                 <div>
                     <p className="font-medium">{lab.name}</p>
-                    {lab.date && (
+                    {lab.date && onOpenVisit && (
                         <button type="button" onClick={() => onOpenVisit(lab.recordId)} className="text-sm text-soft hover:text-ink underline underline-offset-4 decoration-line">
                             {formatDate(lab.date)}
                         </button>
                     )}
+                    {lab.date && !onOpenVisit && <p className="text-sm text-soft">{formatDate(lab.date)}</p>}
                 </div>
                 <div className="text-right sm:text-left">
                     <p className="font-display text-xl tabular-nums">{lab.value}</p>
@@ -73,7 +74,7 @@ export const LabTable = ({ results, onOpenVisit }) => (
                     <RangeBar value={lab.value} range={lab.ref_range} before={lab.before} />
                     {lab.before && <p className="text-sm text-soft">{changeText(lab)}</p>}
                 </div>
-                <div className="text-right"><LabFlag flag={lab.flag} /></div>
+                <div className="text-right max-sm:col-span-2"><LabFlag flag={lab.flag} /></div>
             </li>
         ))}
     </ul>

@@ -2,45 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useInView, useReducedMotion } from 'motion/react';
 import { Check, TriangleAlert } from 'lucide-react';
 import api from '../api';
-import { formatDate, formatDoctorName, isTaken, joinWords } from '../utils';
+import { findProblems, fromClash, prescribedBy, takenNow } from '../safety';
+import { formatDate, joinWords } from '../utils';
 import AllergyCard from './AllergyCard';
 
 const MAX_IN_3D = 9; // more than that is only a mess, the list below has all of them
 const MAX_MODERATE = 3;
-
-const takenNow = (check) => (check?.medicines || []).filter(isTaken);
-const findByName = (medicines, names) => names.map(name => medicines.find(med => med.name === name)).filter(Boolean);
-
-const fromClash = (clash, medicines) => ({
-    key: `clash-${clash.id}-${clash.medicines.join()}`,
-    title: joinWords(clash.medicines),
-    text: `${clash.level === 'Major' ? 'Known serious clash' : 'Known clash'} between ${clash.ingredients.map((inside, i) => `${inside} (in ${clash.medicines[i]})`).join(' and ')}.`,
-    medicines: findByName(medicines, clash.medicines),
-    clash,
-});
-
-// everything that needs a question to the doctor: allergies, serious clashes, and the same thing twice
-export const findProblems = (check) => {
-    if (!check) return [];
-    const medicines = takenNow(check);
-    return [
-        ...medicines.filter(med => med.allergy).map(med => ({
-            key: `allergy-${med.id}`,
-            title: med.name,
-            text: `You are allergic to ${med.allergy.toLowerCase()}${med.ingredients.length > 0 ? `, and this medicine contains ${joinWords(med.ingredients)}` : ''}.`,
-            medicines: [med],
-        })),
-        ...check.clashes.filter(clash => clash.level === 'Major').map(clash => fromClash(clash, medicines)),
-        ...check.duplicates.map(double => ({
-            key: `double-${double.ingredient}`,
-            title: joinWords(double.medicines),
-            text: `${double.medicines.length === 2 ? 'Both' : 'All of them'} contain ${double.ingredient}, so you may be taking it twice.`,
-            medicines: findByName(medicines, double.medicines),
-        })),
-    ];
-};
-
-const prescribedBy = (med) => [formatDoctorName(med.doctor_name), formatDate(med.date)].filter(Boolean).join(', ');
 
 // the clash comes from the database, only this sentence is written by the AI
 const WhatCanHappen = ({ clash }) => {

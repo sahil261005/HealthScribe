@@ -49,7 +49,8 @@ const ShareDialog = ({ open, onClose }) => {
         <Modal open={open} onClose={onClose} title="Show it to your doctor" className="w-[640px]">
             <div className="px-6 pb-6">
                 <p className="text-soft mt-1 mb-6 max-w-[52ch]">
-                    Anyone with this link can read all your records, without an account. Transcripts of recordings are not included.
+                    They see one page first: what you take now, your allergies, what clashes and what other doctors changed. All your visits are below it.
+                    Anyone with this link can read this, without an account. Transcripts of recordings are not included.
                 </p>
                 {link && (
                     <div className="grid sm:grid-cols-[200px_1fr] gap-6 items-center">
@@ -62,6 +63,7 @@ const ShareDialog = ({ open, onClose }) => {
                             <p className="text-sm text-soft mt-2">Works until {formatDate(link.expiresAt)}.</p>
                             <div className="flex flex-wrap gap-2 mt-5">
                                 <button type="button" onClick={handleCopy} className="btn btn-primary">Copy link</button>
+                                <a href={link.url} target="_blank" rel="noreferrer" className="btn btn-line">See what they see</a>
                                 <button type="button" onClick={handleDisable} className="btn text-alert hover:bg-alert-wash">Turn off link</button>
                             </div>
                         </div>

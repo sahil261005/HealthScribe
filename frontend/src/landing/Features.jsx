@@ -83,9 +83,9 @@ const LEFT = [
 ];
 const RIGHT = [
     { id: 'ask', view: Answer, title: 'Answers your questions', text: 'In plain words, with the date and the doctor. Only from your own records.' },
-    { id: 'compare', view: Doctors, title: 'Compares your doctors', text: 'See what is the same medicine under another name, what was added and what is missing.' },
+    { id: 'compare', view: Doctors, title: 'Compares your doctors', text: 'They don\'t see each other\'s prescriptions. You see where they overlap.' },
     { id: 'over-time', view: Pressure, title: 'Keeps track over time', text: 'Readings and lab results turn into charts, medicines into a timeline.' },
-    { id: 'share', view: Code, title: 'Goes to the next doctor', text: 'One QR code shows your allergies, medicines and visits. No account needed.' },
+    { id: 'share', view: Code, title: 'Goes to the next doctor', text: 'One QR code opens one page: what you take, your allergies, clashes and changes. No account needed.' },
 ];
 
 // where the loose papers lie before they fly into the record: [paper, left %, top %, turn, width]
