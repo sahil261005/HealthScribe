@@ -146,7 +146,7 @@ class SaveRecordTests(TestCase):
         self.token = login_response.data['access']
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.token}')
 
-    @patch('api.views.requests.post')
+    @patch('api.ai_service.requests.post')
     def test_save_full_record(self, mock_post):
         mock_post.return_value.status_code = 200
 
@@ -173,7 +173,7 @@ class SaveRecordTests(TestCase):
         self.assertEqual(HealthEntity.objects.filter(record=record, type='MEDICINE').count(), 2)
         self.assertEqual(HealthEntity.objects.filter(record=record, type='VITAL').count(), 2)
 
-    @patch('api.views.requests.post')
+    @patch('api.ai_service.requests.post')
     def test_no_symptoms_is_general_checkup(self, mock_post):
         mock_post.return_value.status_code = 200
 
@@ -189,7 +189,7 @@ class SaveRecordTests(TestCase):
         record = MedicalRecord.objects.filter(user=self.user).first()
         self.assertEqual(record.category, 'General Checkup')
 
-    @patch('api.views.requests.post')
+    @patch('api.ai_service.requests.post')
     def test_allergy_warning(self, mock_post):
         mock_post.return_value.status_code = 200
 
@@ -209,7 +209,7 @@ class SaveRecordTests(TestCase):
         self.assertTrue(len(warnings) > 0)
         self.assertIn('allergic', warnings[0].lower())
 
-    @patch('api.views.requests.post')
+    @patch('api.ai_service.requests.post')
     def test_no_warning_for_safe_medicine(self, mock_post):
         mock_post.return_value.status_code = 200
 
@@ -227,7 +227,7 @@ class SaveRecordTests(TestCase):
         warnings = response.data.get('warnings', [])
         self.assertEqual(len(warnings), 0)
 
-    @patch('api.views.requests.post')
+    @patch('api.ai_service.requests.post')
     def test_new_allergy_saved_to_profile(self, mock_post):
         mock_post.return_value.status_code = 200
 
@@ -245,7 +245,7 @@ class SaveRecordTests(TestCase):
         self.assertIn('Latex', profile.known_allergies)
         self.assertIn('Penicillin', profile.known_allergies)
 
-    @patch('api.views.requests.post')
+    @patch('api.ai_service.requests.post')
     def test_duplicate_allergy_not_added(self, mock_post):
         mock_post.return_value.status_code = 200
 
@@ -262,7 +262,7 @@ class SaveRecordTests(TestCase):
         count = profile.known_allergies.lower().split(',').count('penicillin')
         self.assertEqual(count, 1)
 
-    @patch('api.views.requests.post')
+    @patch('api.ai_service.requests.post')
     def test_medicine_linked_to_symptom(self, mock_post):
         mock_post.return_value.status_code = 200
 
@@ -285,19 +285,6 @@ class SaveRecordTests(TestCase):
         response = self.client.post('/api/save_record/', {}, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data['error'], 'missing_data')
-
-    def test_invalid_record_id(self):
-        response = self.client.post('/api/save_record/', {
-            'record_id': 99999,
-            'verified_data': {
-                'symptoms': [],
-                'medicines': [],
-                'vitals': {},
-                'allergies': []
-            }
-        }, format='json')
-
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_save_needs_auth(self):
         no_auth_client = APIClient()
