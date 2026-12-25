@@ -7,16 +7,17 @@ about your own history ("what was my last BP?", "which antibiotics have I taken?
 
 ## What it does
 
-- **Reads prescriptions** - English with Gemini vision, or Hindi / Marathi / other Indian scripts with a
-  Sarvam OCR + Gemini hybrid. You review and edit the result before it is saved.
+- **Reads prescriptions** - with two separate readers: Google Gemini for English, and Sarvam (an Indian AI company) for Hindi,
+  Marathi and 9 more Indian languages. You review and edit the result before it is saved.
 - **Reads other files too** - PDFs, Word and Excel files, CSV / HL7 / FHIR lab exports, X-ray files (DICOM), voice notes
   and videos. Recordings also get a transcript.
 - **Checks your medicines** - looks up what is inside each brand and warns about allergies, dangerous combinations and the
   same ingredient twice (Zerodol P and Dolo 650 both contain paracetamol). This is plain code with two database tables, no AI.
 - **Knows what you take now** - works out from the prescriptions which medicines are active, finished or replaced, and asks
   "Still taking this?" when it can't tell.
-- **Chat with your records** - a RAG chatbot that only answers from your own records and says
-  "I don't have that information" when something isn't there.
+- **Chat with your records** - a chatbot that only answers from your own records. It can also count, compare and sort them ("how
+  many times did I have fever?"), every fact has a button that opens the visit it came from, and it says "I don't have that
+  information" when something isn't there.
 - **Compares your doctors** - they don't see each other's prescriptions, so it shows where they overlap: the same ingredient
   twice, two medicines for one problem, or a changed dose.
 - **One page for the next doctor** - a private link + QR code. First what you take now, allergies, clashes, changes and lab
@@ -32,27 +33,29 @@ HealthScribe is a portfolio project and not medical advice.
 ```
                  ┌──────────────┐
   React app ───► │   Django     │  login (JWT), records, medicine checks, share links
-  (Vite)         │  backend     │──────────┐
-      │          └──────────────┘          │ internal calls (X-Internal-Key)
+  (Vite)         │  backend     │◄─────────┐
+      │          └──────────────┘          │ Django → AI: embed, delete, explain (X-Internal-Key)
+      │                                    │ AI → Django: records for the chat (the user's own JWT)
       │                                    ▼
       │          ┌──────────────────────────────────────────────┐
       └────────► │  FastAPI AI service                          │
-   (same JWT)    │   /extract_data  Gemini  or  Sarvam → Gemini │
-                 │   /chat/stream   RAG over pgvector           │
+   (same JWT)    │   /extract_data  Gemini  or  Sarvam          │
+                 │   /chat/stream   Gemini + 5 functions + RAG  │
                  └──────────────────────────────────────────────┘
                                     │
              Supabase Postgres (records, medicine tables, embeddings, chat history)
 ```
 
-**1. Extraction** - two engines, chosen by the language the user picks:
+**1. Extraction** - two readers, the user picks one with the language of the document:
 
-| Engine | How | Use it for |
+| Reader | How | Used for |
 |---|---|---|
-| Gemini | Gemini reads the file and fills a strict JSON schema | English (faster) |
-| Hybrid | Sarvam OCR reads the text first, then Gemini gets the image **and** that text, checks one against the other and fills the same JSON | Hindi, Marathi and other Indian scripts |
+| Gemini | One step: looks at the file and fills a strict JSON schema | English, and every file that is not a photo or PDF |
+| Sarvam | Two steps: Sarvam Vision reads the text, then a language model hosted at Sarvam (`glm5.3-flash`) sorts it into the same JSON schema | Hindi, Marathi and other Indian languages |
 
-If Sarvam fails, the hybrid falls back to Gemini. Dates are copied exactly as written and parsed in code, day-first
-(`12/08/2026` = 12 August), because Indian prescriptions are written that way.
+They don't need each other, so one still works when the other one is down. If Sarvam fails, Gemini reads the file and the user
+sees a note about it. Dates are copied exactly as written and parsed in code, day-first (`12/08/2026` = 12 August), because
+Indian prescriptions are written that way.
 
 The file type is detected from the first bytes of the file, not from its name (`file_types.py`):
 
@@ -81,14 +84,26 @@ copy is deleted afterwards.
 - Gemini is only used to explain a known interaction in one simple sentence, when the patient asks. The sentence is saved, so
   it's only written once.
 
-**3. Chatbot (RAG)**
+**3. Chatbot** (`ai_service/rag_chain.py`, `chat_tools.py`)
+
+Searching by meaning (RAG) finds the right visit, but it can't count, compare or sort by date. So Gemini also gets functions:
+
+1. At the same time: get the patient's data from Django (with the login token of the user), search the 5 most similar visits in
+   pgvector, and load the last messages.
+2. Gemini gets the allergies, the medicines taken now, one line per visit, and all details of the newest and the most similar visits.
+   Most questions can be answered right away.
+3. If not, it calls a function: `find_visits`, `find_medicines`, `find_readings`, `get_warnings` or `search_records`. These are
+   normal Python code, so a count or a highest value is calculated and not guessed. It can do this three times, then it has to answer.
+4. The answer is streamed. Gemini writes `[visit 12]` behind a fact, and the app turns it into a button that opens this visit.
+
 - Each record is embedded as **one chunk** (`gemini-embedding-001`) - a visit is short, and splitting it
   would separate symptoms from the medicines given for them.
-- Retrieval uses **MMR with λ = 0.7**, which picks relevant records but skips near-duplicates (patients have
+- The search uses **MMR with λ = 0.7**, which picks relevant records but skips near-duplicates (patients have
   many almost identical follow-up visits).
-- For questions like "latest", "last time" or "current", the newest records are added as well, because
-  embeddings have no idea which visit is the most recent. Records are given to the model newest first.
-- Every search is filtered by the logged-in user's id, so one patient can never see another patient's records.
+- One patient can never see another patient's records: the search is filtered by the user id, and the functions only get what
+  Django returns for this login.
+- The fastest model comes first (`gemini-3.5-flash-lite`), with a second one if it fails. One model gets 10 seconds, and after 15
+  seconds nothing new is started. If the search by meaning fails, the chat still works with the functions.
 
 ## Evaluation
 
@@ -112,12 +127,39 @@ warnings are was not measured.
 have at most two ingredients. Some ingredients are missing in the interaction data, and aceclofenac, nimesulide and etoricoxib
 use the interactions of a close relative. The status of a medicine comes from the prescriptions, not from what is really taken.
 
-### Chatbot and extraction (synthetic data, October 2026)
+### Chatbot and extraction (synthetic data)
 
 Two scripts call the real app code, save every raw output, and can recompute the numbers with `--rescore`.
 Both test sets are **synthetic**: real medical records can't be used for privacy reasons, and there is no public dataset of
-Indian patient histories or full prescriptions with labels. The extraction prompt and schema were extended after October, and
-only prescription images were tested, so run the scripts again before quoting these numbers for the current version.
+Indian patient histories or full prescriptions with labels.
+
+#### Current version (December 2026)
+
+**Chatbot with functions** - the same 70 questions as in October, all through the real chat code:
+
+| | October: search only | December: search + functions |
+|---|---|---|
+| Model | Gemini 3.5 Flash-Lite | **GLM 5.3 Flash (stand-in)** |
+| Answer accuracy (61 answerable questions) | 56 / 61 | 61 / 61 |
+| ... on the harder questions (29) | 25 / 29 | 29 / 29 |
+| Correctly refused out-of-scope questions | 9 / 9 | 8 / 9 |
+| Median / slowest answer | 1.07s / 7.3s | 0.8s / 2.8s |
+
+Read this with care:
+- The Gemini key was blocked at that time, so another model answered. The numbers show that the functions work, not how good Gemini
+  is with them. The script has to run again with Gemini.
+- The prompt was improved after looking at mistakes in these same questions, so this is not an independent test.
+- The one "wrong" refusal is "No, according to your records you have no allergies", which is a fair answer.
+- The embeddings came from a saved file and everything ran on one laptop. Online it is slower.
+
+**Sarvam reader** - 10 of the 30 Hindi and Marathi prescriptions (18 medicines): 15 of 18 names exactly right, 1 made-up name, all
+doses, symptoms, dates, vitals and doctors right, **3.7s** median. On the same 10 pages the October versions of Gemini and of the
+hybrid both had 16 of 18. All misses were off by a letter or two ("Econom" for "Econorm"), so check the names before saving.
+
+#### Older version (October 2026)
+
+At that time the chatbot had no functions, and Sarvam's text was sorted by Gemini ("hybrid"). These tests are the reason for MMR with
+λ = 0.7, and the wrong answers here (counting, "list all antibiotics", "when did I first...") are the reason for the functions.
 
 **RAG chatbot, similarity search vs. MMR** (`evaluate_rag.py`) - 49 records of 4 synthetic patients and 70 questions: easy lookups,
 "latest" and "current dose" questions, a harder group (counting visits, comparing dates, "when did I first start...", typos and
@@ -161,7 +203,7 @@ The hybrid's lead is 1 medicine out of 56, so read it as "slightly better on Ind
 medicine name that was off by a letter or two, for example "Sital" for "Cital". The images use clean fonts, so these numbers are an upper
 bound - real doctor handwriting is harder.
 
-To run them: `python evaluate_rag.py` and `python evaluate.py` in `ai_service/`. The test data and results are in
+To run them: `python evaluate_rag.py` and `python evaluate.py` in `ai_service/` (they test the current version). The test data and results are in
 `ai_service/eval_data/`, which is not in git.
 
 ## Project structure
@@ -170,10 +212,12 @@ To run them: `python evaluate_rag.py` and `python evaluate.py` in `ai_service/`.
 MF_Health/
 ├── ai_service/                  # FastAPI
 │   ├── main.py                  # endpoints, login check, rate limits
-│   ├── extraction.py            # prompts, JSON schema, Gemini / hybrid extraction, recordings
-│   ├── file_types.py            # detects the file type and converts files Gemini can't read
+│   ├── extraction.py            # prompts, JSON schema, reading with Gemini or Sarvam, recordings
+│   ├── file_types.py            # detects the file type and converts files the AI can't read
 │   ├── gemini.py                # list of models, tries the next one if one fails
-│   ├── rag_chain.py             # embeddings, retrieval (MMR + date-aware), chat
+│   ├── sarvam.py                # Sarvam: photo to text, text to JSON
+│   ├── rag_chain.py             # the chatbot: embeddings, search (MMR), prompt, answering
+│   ├── chat_tools.py            # the 5 functions the chatbot can call
 │   └── evaluate.py, evaluate_rag.py
 ├── backend/                     # Django
 │   └── api/
@@ -188,8 +232,9 @@ MF_Health/
 
 ## Tech stack
 
-- **AI:** Gemini (`gemini-3.5-flash-lite` with fallback models), `gemini-embedding-001`, Sarvam AI OCR
-- **RAG:** LangChain, pgvector on Supabase (Chroma locally when there is no database)
+- **AI:** Gemini (`gemini-helium` for documents, `gemini-3.5-flash-lite` for the chat, both with fallback models),
+  `gemini-embedding-001`, Sarvam Vision and `glm5.3-flash` hosted at Sarvam
+- **Chatbot:** LangChain (function calling, MMR search), pgvector on Supabase (Chroma locally when there is no database)
 - **Backend:** Django + DRF (JWT auth), FastAPI
 - **Frontend:** React, Vite, Tailwind, Motion, three.js (built with the help of an AI assistant)
 - **Hosting:** Render (backends), Vercel (frontend), Supabase (Postgres)
@@ -205,12 +250,16 @@ Neither dataset is in this repo, `load_medicines` downloads them.
 
 ## Security
 
-- The AI service takes the user from the Django JWT, never from the request body.
+- The AI service takes the user from the Django JWT, never from the request body. For the chat it asks Django with
+  the token of the user who is asking, so it gets exactly what this user is allowed to see.
 - Every Django endpoint needs a login unless it says otherwise (sign-up, login, health check and share links).
 - Django → AI service calls (embedding, deleting, explanations) need a shared `X-Internal-Key`.
 - Rate limits: extraction 5/min and chat 20/min per user, login 10/min per account, sign-up and sample patients 20/hour per
   address, explanations 10/min per user.
 - Uploads without a login or over the size limit are refused before the file is read.
+- At most 40 pages per day go to Sarvam (all users together), so visitors can't use up the credits.
+- Uploaded files go to the reader you pick. Sarvam keeps them for 45 days, and on Gemini's free plan people at Google can look at
+  them. The app says so before you upload, so only use made-up documents.
 - Share links expire after 7 days and can be turned off; the QR code is generated in the browser. Transcripts are never shared.
 
 ## Setup
@@ -223,6 +272,7 @@ GENAI_API_KEY=your-gemini-key
 SARVAM_API_KEY=your-sarvam-key
 JWT_SECRET_KEY=same-value-as-django-SECRET_KEY
 INTERNAL_API_KEY=any-long-random-string
+BACKEND_URL=http://localhost:8000 # where django runs, the chat gets the records from there
 DATABASE_URL=                     # leave empty to use a local Chroma folder (chat history is then only kept in memory)
 ```
 
@@ -270,6 +320,7 @@ run `python manage.py reembed_records` in `backend/`.
 - `POST /api/auth/sample/` - logs a visitor in with a new sample patient, only the newest 30 are kept
 - `POST /api/auth/register/`, `/api/auth/login/`, `/api/auth/refresh/`, `GET / PATCH /api/auth/profile/` (PATCH changes the allergy list)
 - `GET / POST /api/save_record/` - list / save records, `DELETE /api/save_record/?id=<id>` - delete
+- `GET /api/chat_data/` - everything the chatbot may know about the logged in patient
 - `GET /api/records/<id>/transcript/` - transcript of a recording (only for the owner)
 - `GET /api/safety/` - medicines with their status, allergy conflicts, interactions, double ingredients, and what could not be checked
 - `POST /api/medicines/<id>/` - answer to "Still taking this?" (`{"taking": true}`)
@@ -278,7 +329,7 @@ run `python manage.py reembed_records` in `backend/`.
 - `POST / DELETE /api/share/generate/` - create / turn off the share link, `GET /api/share/<token>/` - view a shared report
 
 **FastAPI (port 8001)** - needs the Django JWT (`Authorization: Bearer <token>`)
-- `POST /extract_data?engine=gemini|hybrid&language=hi-IN` - read a file (`language` is only used by the hybrid engine)
+- `POST /extract_data?engine=gemini|sarvam&language=hi-IN` - read a file (`language` is only used by Sarvam)
 - `POST /chat/stream`, `POST /chat/clear` - chatbot
 - `GET /health` - no login needed
 
@@ -292,7 +343,8 @@ License: MIT
 
 **HealthScribe | Django, FastAPI, React, LangChain, pgvector, Gemini, Sarvam AI, Supabase | Demo**
 
-- Built a full-stack medical records platform that digitizes handwritten prescriptions through a hybrid OCR pipeline (Gemini vision for English, Sarvam OCR + Gemini for Indic scripts), plus a LangChain RAG assistant with date-aware retrieval and grounded refusals over each patient's records.
+- Built a full-stack medical records platform (Django, FastAPI, React) that turns prescriptions in English and Indian languages into structured data through two independent AI pipelines (Gemini vision, and Sarvam OCR + LLM) with one JSON schema, automatic fallback and human review.
+- Designed a tool-calling RAG chatbot that combines vector search in pgvector with 5 Python functions for counting, comparing and medicine checks, streams its answers and links every fact to the visit it came from.
 - Built a medicine safety check in Django and Postgres that turns Indian brand names into ingredients (246K names) and finds allergy conflicts, repeated ingredients and known drug interactions (40K pairs) without an LLM; on a public set of 727 brands it found 64%, 87% of those with exactly the right ingredients.
-- Benchmarked Gemini-only extraction against a Sarvam OCR + Gemini hybrid on 50 synthetic English, Hindi and Marathi prescriptions across 6 clinical fields: 89.3% vs. 91.1% exact-match accuracy on Indic-script medicines, with the hybrid 1.6x slower (3.8s vs. 2.3s).
+- Benchmarked Gemini-only extraction against a Sarvam OCR + Gemini hybrid on 50 synthetic English, Hindi and Marathi prescriptions: 89.3% vs. 91.1% exact-match accuracy on Indic-script medicines, with the hybrid 1.6x slower (3.8s vs. 2.3s).
 - Benchmarked MMR retrieval (λ = 0.7) against semantic similarity search on 70 queries: 92% vs. 90% accuracy (86% vs. 79% on harder queries), 44% less redundant context; 100% faithfulness on 60 answers graded by an LLM judge.
