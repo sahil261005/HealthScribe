@@ -292,6 +292,7 @@ def build_embed_payload(record):
         "category": record.category,
         "doctor_name": record.doctor_name,
         "upload_date": record.day().strftime("%B %d, %Y"),
+        "date": record.day().isoformat(),  # the same day like 2026-03-31, so the chatbot can sort and filter by it
         "symptoms": data["symptoms"],
         "medicines": [{"name": m["name"], "dosage": m["dosage"], "reason": m["reason"]} for m in data["medicines"]],
         "vitals": {v["name"]: v["value"] for v in data["vitals"]},
@@ -331,6 +332,19 @@ class SaveRecordView(APIView):
         get_object_or_404(MedicalRecord, id=record_id, user=request.user).delete()
         call_in_background("/delete_record", [{"record_id": int(record_id)}])
         return Response({"message": "Record deleted successfully."})
+
+
+class ChatDataView(APIView):
+    # everything the chatbot may know about the patient. the AI service calls this with the login
+    # token of the user, so a user can only ever chat about their own records
+    def get(self, request):
+        records = MedicalRecord.objects.filter(user=request.user).prefetch_related('entities__related_symptom')
+        records = sorted(records, key=lambda record: record.day(), reverse=True)  # newest first
+        return Response({
+            "known_allergies": get_allergies(request.user),
+            "records": [build_embed_payload(record) for record in records],
+            **build_safety_answer(request.user)
+        })
 
 
 class TranscriptView(APIView):

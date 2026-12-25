@@ -3,13 +3,11 @@ uvicorn
 python-multipart
 python-dotenv
 requests
-google-generativeai
-google-genai
-langchain>=0.1.0
-langchain-google-genai>=0.0.6
-langchain-community>=0.0.10
+google-genai>=1.75
+langchain-core>=1.2
+langchain-google-genai>=4.2
+langchain-community>=0.4
 chromadb>=0.4.22
-httpx
 pgvector>=0.2.5
 psycopg2-binary>=2.9.9
 slowapi

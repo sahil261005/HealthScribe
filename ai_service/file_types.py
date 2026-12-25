@@ -1,5 +1,5 @@
-# works out what kind of file the user uploaded and gets it ready for gemini.
-# gemini reads photos, pdfs, recordings and plain text on its own, we convert the rest.
+# works out what kind of file the user uploaded and gets it ready for the AI.
+# gemini and sarvam read photos and pdfs on their own, we convert the rest.
 
 import html
 import io
@@ -140,7 +140,7 @@ def shrink_to_jpeg(image):
 
 
 def convert_image(file):
-    # tiff, bmp, gif and avif -> jpeg. a tiff from a scanner can have many pages
+    # tiff, bmp, gif, avif and webp -> jpeg. a tiff from a scanner can have many pages
     image = Image.open(file)
     page_count = getattr(image, "n_frames", 1)
     if image.format == "GIF":
@@ -281,8 +281,9 @@ def wrap_text(text):
     return f"CONTENT OF THE FILE:\n<<<\n{text}\n>>>"
 
 
-def prepare_for_gemini(file, filename, kind, file_type):
-    # returns the list of parts we send to gemini (recordings are uploaded separately in extraction.py)
+def prepare_file(file, filename, kind, file_type):
+    # returns the list of parts we send to the AI: files as {mime_type, data}, text as normal text.
+    # (recordings don't come here, extraction.py uploads them)
     try:
         if kind == "text":
             text = read_text_file(file.read(), get_extension(filename)).strip()
@@ -291,7 +292,7 @@ def prepare_for_gemini(file, filename, kind, file_type):
             parts = convert_office(file, file_type)
         elif kind == "dicom":
             parts = convert_dicom(file)
-        elif file_type in ("image/tiff", "image/bmp", "image/gif", "image/avif"):
+        elif file_type in ("image/tiff", "image/bmp", "image/gif", "image/avif", "image/webp"):
             parts = convert_image(file)
         else:
             parts = [{"mime_type": file_type, "data": file.read()}]

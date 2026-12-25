@@ -14,10 +14,11 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
-from extraction import SARVAM_API_KEY, read_document, read_recording
-from file_types import MAX_UPLOAD_SIZE, MB, SIZE_LIMITS, UnsupportedFile, detect_file, prepare_for_gemini
-from gemini import GEMINI_API_KEY, GEMINI_MODELS, ask_gemini, friendly_error, is_account_error, is_quota_error
+from extraction import read_document, read_recording
+from file_types import MAX_UPLOAD_SIZE, MB, SIZE_LIMITS, UnsupportedFile, detect_file, prepare_file
+from gemini import CHAT_MODELS, GEMINI_API_KEY, ask_gemini, friendly_error, is_account_error, is_quota_error
 from rag_chain import answer_question, clear_history, delete_medical_record, embed_medical_record
+from sarvam import SARVAM_API_KEY
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("ai_service")
@@ -127,9 +128,6 @@ class ExplainInteractionRequest(BaseModel):
 
 class ChatRequest(BaseModel):
     query: str = Field(max_length=2000)
-    # both come from the dashboard, they are newer than what the records say
-    known_allergies: list[str] | None = Field(default=None, max_length=100)
-    current_medicines: list[str] | None = Field(default=None, max_length=100)
 
 
 # ---------- endpoints ----------
@@ -154,7 +152,6 @@ def health_check():
         "service": "ai_service",
         "sarvam_configured": bool(SARVAM_API_KEY),
         "gemini_configured": bool(GEMINI_API_KEY),
-        "fallback_models": GEMINI_MODELS,
     }
 
 
@@ -166,15 +163,13 @@ convert_lock = threading.Lock()
 @limiter.limit("5/minute")
 def extract_data(request: Request, uploaded_file: UploadFile = File(...), engine: str = "gemini", language: str = "hi-IN"):
     # reads a photo, pdf, office file, text, scan or recording and returns the medical data in it.
-    #   engine=gemini -> gemini reads the file directly (fast, good for english)
-    #   engine=hybrid -> sarvam reads the text first (made for indian scripts), then gemini gets both
+    #   engine=gemini -> any kind of file, best for english
+    #   engine=sarvam -> photos and pdfs in an indian language
     # language is only used by sarvam, e.g. hi-IN, mr-IN, en-IN
     file = uploaded_file.file
     filename = uploaded_file.filename or ""
     if not uploaded_file.size:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
-    if not GEMINI_API_KEY:
-        raise HTTPException(status_code=503, detail="AI service is not configured.")
 
     try:
         kind, file_type = detect_file(file, filename, uploaded_file.content_type)
@@ -185,8 +180,10 @@ def extract_data(request: Request, uploaded_file: UploadFile = File(...), engine
             result = read_recording(file, file_type)
         else:
             with convert_lock:
-                parts = prepare_for_gemini(file, filename, kind, file_type)
-            result = read_document(parts, filename, file_type, engine, language)
+                parts = prepare_file(file, filename, kind, file_type)
+            if kind not in ("image", "pdf"):
+                engine = "gemini"  # sarvam only gets photos and pdfs
+            result = read_document(parts, engine, language)
     except HTTPException:
         raise
     except UnsupportedFile as e:
@@ -210,10 +207,11 @@ def chat_stream(request: Request, body: ChatRequest, user_id: int = Depends(get_
         raise HTTPException(status_code=400, detail="Query cannot be empty.")
 
     def event_stream():
-        # server-sent events: one "data: ..." line for every piece of the answer
+        # server-sent events: one "data: ..." line for every piece of the answer.
+        # kind is "chunk" (text of the answer) or "step" (what it is doing right now)
         try:
-            for chunk in answer_question(user_id, question, body.known_allergies, body.current_medicines):
-                yield f"data: {json.dumps({'chunk': chunk})}\n\n"
+            for kind, text in answer_question(user_id, question, request.headers["Authorization"]):
+                yield f"data: {json.dumps({kind: text})}\n\n"
         except Exception as e:
             logger.error("Chat failed: %s", e)
             message = friendly_error(e, "The assistant is not available right now, please try again in a minute.")
@@ -257,7 +255,7 @@ def explain_interaction(body: ExplainInteractionRequest):
 Explain to a patient in one or two short and simple sentences what can happen when both are taken together.
 Do not tell them to stop, skip or change a medicine. Write plain text, no headings and no lists."""
     try:
-        return {"explanation": ask_gemini(prompt, timeout=15, time_limit=10).text.strip()}
+        return {"explanation": ask_gemini(prompt, models=CHAT_MODELS, timeout=15, time_limit=10).strip()}
     except Exception as e:
         logger.error("Explaining an interaction failed: %s", e)
         raise ai_error_response(e, "Could not explain this right now. Please try again.")

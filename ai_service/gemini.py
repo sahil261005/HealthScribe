@@ -3,36 +3,35 @@ import logging
 import os
 import time
 
-import google.generativeai as genai
 from dotenv import load_dotenv
+from google import genai
+from google.genai import types
 
 load_dotenv()
 logger = logging.getLogger("ai_service")
 
 GEMINI_API_KEY = (os.getenv("GENAI_API_KEY") or "").strip()
-if GEMINI_API_KEY:
-    genai.configure(api_key=GEMINI_API_KEY)
-else:
-    logger.warning("GENAI_API_KEY not found - AI features will not work.")
+if not GEMINI_API_KEY:
+    logger.warning("GENAI_API_KEY not found - the chat and the gemini reader will not work.")
 
-# we use the first one, the others are only tried when it fails (quota used up, too busy...)
-GEMINI_MODELS = [
-    "gemini-3.5-flash-lite",
-    "gemini-flash-lite-latest",
-    "gemini-3.5-flash",
-    "gemini-3-flash-preview",
-]
+# we use the first model, the others are only tried when it fails. every model has its own free
+# limit per day, so when one is used up the next one still works.
+# reading handwriting is hard, so documents get the smartest free model first
+DOCUMENT_MODELS = ["gemini-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
+# in the chat somebody is waiting for the answer, so the fastest one comes first
+CHAT_MODELS = ["gemini-3.5-flash-lite", "gemini-helium"]
 
 
 def is_quota_error(e):
     text = str(e).lower()
-    return "429" in text or "quota" in text or "resource_exhausted" in text or "resource exhausted" in text
+    return "429" in text or "resource_exhausted" in text
 
 
 def is_account_error(e):
-    # wrong key or no billing
+    # wrong key, or google blocked the account.
+    # quota errors also have the word "billing" in them, but they are not a problem with the account
     text = str(e).lower()
-    return "permission_denied" in text or "billing" in text or "api key" in text or text.startswith("403")
+    return not is_quota_error(e) and ("permission_denied" in text or "billing" in text or "api key" in text)
 
 
 def friendly_error(e, message):
@@ -41,24 +40,43 @@ def friendly_error(e, message):
     if is_quota_error(e):
         return "The AI quota is used up for now, please try again later."
     if is_account_error(e):
-        return "The AI is switched off right now because of a problem with the Gemini account."
+        return "Gemini is switched off right now because of a problem with the account."
     return message
 
 
-def ask_gemini(contents, config=None, timeout=45, time_limit=60):
-    # tries the models one by one until one answers.
+def ask_gemini(contents, schema=None, models=DOCUMENT_MODELS, timeout=45, time_limit=60):
+    # tries the models one by one until one answers, and returns the text of the answer.
     # timeout is for one model, after time_limit seconds we don't start another one
+    if not GEMINI_API_KEY:
+        raise Exception("no gemini api key")
+    client = genai.Client(api_key=GEMINI_API_KEY)
+    config = {
+        "thinking_config": {"thinking_level": "low"},  # more thinking is a lot slower
+        "http_options": {"timeout": timeout * 1000},  # in milliseconds
+    }
+    if schema:
+        # then gemini has to answer in exactly this shape
+        config["response_mime_type"] = "application/json"
+        config["response_json_schema"] = schema
+
     started = time.time()
     last_error = None
-    for model_name in GEMINI_MODELS:
+    for model in models:
         if last_error and time.time() - started > time_limit:
             break
         try:
-            model = genai.GenerativeModel(model_name)
-            return model.generate_content(contents, generation_config=config, request_options={"timeout": timeout})
+            answer = client.models.generate_content(model=model, contents=contents, config=config)
+            if answer.text:
+                return answer.text
+            last_error = Exception(f"{model} gave an empty answer")
         except Exception as e:
-            logger.warning("Gemini model %s failed: %s", model_name, e)
             last_error = e
             if is_account_error(e):
                 break  # every other model will say the same
+        logger.warning("Gemini model %s failed: %s", model, last_error)
     raise last_error
+
+
+def make_part(data, mime_type):
+    # a file the way gemini wants it
+    return types.Part.from_bytes(data=data, mime_type=mime_type)

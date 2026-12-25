@@ -1,4 +1,4 @@
-# Extraction evaluation for HealthScribe: Gemini-only vs. Sarvam OCR + Gemini (hybrid)
+# Extraction evaluation for HealthScribe: the Gemini reader vs. the Sarvam reader
 #
 # Steps:
 #   1. load the 50 synthetic prescriptions (eval_data/ocr/images) and the right answers for each
@@ -42,9 +42,9 @@ OCR_DIR = os.path.join(BASE_DIR, "eval_data", "ocr")
 RAW_PATH = os.path.join(BASE_DIR, "eval_data", "results", "ocr_raw.json")
 RESULTS_PATH = os.path.join(BASE_DIR, "eval_data", "results", "ocr_results.json")
 
-ENGINES = ["gemini", "hybrid"]
+ENGINES = ["gemini", "sarvam"]
 LANGUAGES = {"en": "english", "hi": "hindi", "mr": "marathi"}
-SARVAM_LANGUAGE = {"en": "en-IN", "hi": "hi-IN", "mr": "mr-IN"}  # language code sarvam gets in the hybrid
+SARVAM_LANGUAGE = {"en": "en-IN", "hi": "hi-IN", "mr": "mr-IN"}
 IMAGE_TYPES = ["printed", "handwritten", "photo"]
 
 
@@ -215,15 +215,16 @@ def summarize(scores, latencies):
 
 def score_all(raw, prescriptions):
     results = {}
-    for engine in ENGINES:
+    # not ENGINES, because the results from october have "hybrid" (sarvam + gemini together) in them
+    for engine in raw:
         groups = {}
         failed = fell_back = 0
         for rx in prescriptions:
             result = raw[engine][rx["id"]]
             if result["status"] != 200:
                 failed += 1
-            elif engine == "hybrid" and not result["output"].get("ocr_engine", "").startswith("Sarvam"):
-                fell_back += 1  # sarvam failed and the app quietly used gemini instead
+            elif engine == "sarvam" and result["output"]["read_by"] != "Sarvam":
+                fell_back += 1  # sarvam failed and the app used gemini instead
             s = score_prescription(rx, result["output"])
             language = LANGUAGES[rx["language"]]
             names = [language, "overall"] + ([rx["tier"]] if language == "english" else ["indic"])
@@ -235,7 +236,7 @@ def score_all(raw, prescriptions):
         order = IMAGE_TYPES + list(LANGUAGES.values()) + ["indic", "overall"]
         results[engine] = {
             "failed_requests": failed,
-            "hybrid_fell_back_to_gemini": fell_back,
+            "fell_back_to_gemini": fell_back,
             "groups": {name: summarize(*groups[name]) for name in order if name in groups},
         }
     return results
@@ -246,7 +247,7 @@ def print_summary(results):
                "letterhead_leaks", "doctor_accuracy", "date_accuracy", "vitals_accuracy", "allergy_accuracy", "latency_p50_s"]
     for engine, data in results.items():
         groups = data["groups"]
-        print(f"\n=== {engine} (failed requests: {data['failed_requests']}, fell back to gemini: {data['hybrid_fell_back_to_gemini']}) ===")
+        print(f"\n=== {engine} (failed requests: {data['failed_requests']}, fell back to gemini: {data['fell_back_to_gemini']}) ===")
         print(f"{'':22}" + "".join(f"{name[:11]:>12}" for name in groups))
         for m in metrics:
             print(f"{m:22}" + "".join(f"{str(groups[name][m]):>12}" for name in groups))

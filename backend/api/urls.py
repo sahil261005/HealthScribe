@@ -19,6 +19,7 @@ urlpatterns = [
     path('auth/profile/', views.ProfileView.as_view()),
 
     path('save_record/', views.SaveRecordView.as_view()),
+    path('chat_data/', views.ChatDataView.as_view()),
     path('records/<int:record_id>/transcript/', views.TranscriptView.as_view()),
 
     path('safety/', views.SafetyView.as_view()),
