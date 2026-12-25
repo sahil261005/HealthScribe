@@ -1,6 +1,6 @@
 # HealthScribe
 
-A medical records app for prescriptions. Take a photo of a prescription, the AI reads it and turns it into
+A medical records app for prescriptions. Take a photo of a prescription, and the AI converts it into
 structured data (medicines, dosages, symptoms, vitals, allergies). You check it, save it, and then you can
 ask a chatbot questions about your own medical history ("what was my last BP?", "which antibiotics have I taken?").
 
