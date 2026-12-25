@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { LogOut, MessageSquareText, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../context/AuthContext';
-import { isTaken } from '../utils';
 import AddRecord from './AddRecord';
 import ChatInterface from './ChatInterface';
 import Dashboard from './Dashboard';
@@ -16,8 +15,7 @@ const RecordsApp = () => {
     const [droppedFile, setDroppedFile] = useState(null); // dropped on the empty dashboard
     const [isChatOpen, setIsChatOpen] = useState(false);
     const [refreshKey, setRefreshKey] = useState(0);
-    const [allergies, setAllergies] = useState(null); // null until the dashboard loaded them, the chat needs them too
-    const [check, setCheck] = useState(null); // every medicine with its status, and what clashes
+    const [visitToOpen, setVisitToOpen] = useState(null); // chosen in the chat, like { id: 12 }
 
     // the warnings stay until the user closes them, also after a reload
     const safetyKey = `safety_${user?.username}`;
@@ -44,6 +42,12 @@ const RecordsApp = () => {
         setRefreshKey(key => key + 1);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         toast('Record saved');
+    };
+
+    const handleOpenVisit = (id) => {
+        // on smaller screens the chat covers the visits
+        if (window.innerWidth < 1280) setIsChatOpen(false);
+        setVisitToOpen({ id });
     };
 
     const handleSignup = () => {
@@ -82,16 +86,13 @@ const RecordsApp = () => {
                     onAdd={openAdd}
                     safety={safety}
                     onDismissSafety={() => changeSafety(null)}
-                    allergies={allergies || []}
-                    setAllergies={setAllergies}
-                    check={check}
-                    setCheck={setCheck}
+                    visitToOpen={visitToOpen}
                     isCovered={isAddOpen}
                 />
             </main>
 
             <AddRecord open={isAddOpen} firstFile={droppedFile} onClose={() => setIsAddOpen(false)} onSaved={handleSaved} />
-            <ChatInterface open={isChatOpen} onClose={() => setIsChatOpen(false)} allergies={allergies} medicines={check?.medicines.filter(isTaken)} />
+            <ChatInterface open={isChatOpen} onClose={() => setIsChatOpen(false)} onOpenVisit={handleOpenVisit} />
         </div>
     );
 };

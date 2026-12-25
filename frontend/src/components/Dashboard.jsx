@@ -64,9 +64,11 @@ const Overview = ({ records, doctorCount, problemCount }) => {
     );
 };
 
-const Dashboard = ({ refreshKey, onAdd, safety, onDismissSafety, allergies, setAllergies, check, setCheck, isCovered }) => {
+const Dashboard = ({ refreshKey, onAdd, safety, onDismissSafety, visitToOpen, isCovered }) => {
     const { user } = useAuth();
     const [records, setRecords] = useState([]);
+    const [allergies, setAllergies] = useState([]);
+    const [check, setCheck] = useState(null); // every medicine with its status, and what clashes
     const [status, setStatus] = useState('loading'); // loading, ready or error
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [openVisitId, setOpenVisitId] = useState(null);
@@ -133,6 +135,11 @@ const Dashboard = ({ refreshKey, onAdd, safety, onDismissSafety, allergies, setA
             document.getElementById(`visit-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }, 60);
     };
+
+    // somebody clicked on a source in the chat
+    useEffect(() => {
+        if (visitToOpen) openVisit(visitToOpen.id);
+    }, [visitToOpen]);
 
     if (status === 'loading') {
         return (

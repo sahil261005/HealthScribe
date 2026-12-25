@@ -94,7 +94,7 @@ djangoBackendApi.interceptors.response.use(
 );
 
 // AI service — generous timeout because Render free tier cold-starts
-// can take 30-60s, plus Gemini processing adds more time
+// can take 30-60s, plus the time the AI needs to read a file
 export const aiService = axios.create({
     baseURL: import.meta.env.VITE_AI_SERVICE_URL || 'http://localhost:8001/',
     timeout: 120000, // 120s — cold start + AI model processing

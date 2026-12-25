@@ -12,7 +12,7 @@ const FIELDS = [
 ];
 
 const STEPS = [
-    { title: 'It reads the page', text: 'Google Gemini looks at your photo. If it\'s in Hindi, Marathi or another Indian language, Sarvam, an engine built for those scripts, reads it first and the two are checked against each other.' },
+    { title: 'It reads the page', text: 'Google Gemini reads English pages. If yours is in Hindi, Marathi or another Indian language, it goes to Sarvam, an Indian AI made for those scripts. Either way you get the same form.' },
     { title: 'You check the result', text: 'It opens next to your original, and you can change every field. Nothing is saved before you say so.' },
     { title: 'It looks for danger', text: 'When you save, the new medicines are compared with your allergies and your recent medicines. If something doesn\'t fit, you see it right away.' },
     { title: 'It remembers', text: 'The visit is now part of your history. It shows up in your charts, and you can ask about it from then on.' },

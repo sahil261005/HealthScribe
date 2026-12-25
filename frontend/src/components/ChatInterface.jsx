@@ -1,32 +1,46 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowUp, X } from 'lucide-react';
+import { ArrowUp, FileText, X } from 'lucide-react';
 import { aiService } from '../api';
 
 const SUGGESTIONS = [
-    'What was my last blood pressure?',
-    'Which medicines am I taking now?',
+    'Is my blood pressure getting better?',
     'When did I last take an antibiotic?',
+    'Do any of my medicines clash?',
 ];
+
+// the model writes [visit 12] behind a fact, sometimes (from visit 12). we show it as a small button that opens this visit
+const WithSources = ({ text, onOpenVisit }) => (
+    text.split(/\s*([[(](?:from )?visits? \d[^\])]*[\])])/g).map((part, i) => {
+        if (i % 2 === 0) return part;
+        return (part.match(/\d+/g) || []).map(id => (
+            <button key={`${i}-${id}`} type="button" onClick={() => onOpenVisit(Number(id))} title="Open this visit" aria-label="Open this visit" className="inline-grid place-items-center w-6 h-6 -my-1 rounded text-blue align-middle hover:bg-paper">
+                <FileText size={15} aria-hidden="true" />
+            </button>
+        ));
+    })
+);
 
 // the model answers with a bit of markdown. we only handle **bold** and lists,
 // and build normal react elements (no innerHTML), so an answer can never run code
-const FormattedText = ({ text }) => (
-    text.split('\n').filter(line => line.trim()).map((line, i) => {
+const FormattedText = ({ text, onOpenVisit }) => (
+    // while the answer is still being written, the last [visit 12] can be cut in half
+    text.replace(/\[[^\]]*$/, '').split('\n').filter(line => line.trim()).map((line, i) => {
         const isListItem = /^\s*([-*•]|\d+\.)\s+/.test(line);
         const parts = line.replace(/^\s*[-*•]\s+/, '').replace(/^#+\s*/, '').split(/\*\*(.+?)\*\*/g);
         return (
             <p key={i} className={isListItem ? 'pl-4 relative before:content-[""] before:absolute before:left-0 before:top-[0.68em] before:w-1.5 before:h-px before:bg-soft' : ''}>
-                {parts.map((part, j) => (j % 2 ? <strong key={j} className="font-semibold">{part}</strong> : part))}
+                {parts.map((part, j) => (j % 2 ? <strong key={j} className="font-semibold">{part}</strong> : <WithSources key={j} text={part} onOpenVisit={onOpenVisit} />))}
             </p>
         );
     })
 );
 
-const ChatInterface = ({ open, onClose, allergies, medicines }) => {
+const ChatInterface = ({ open, onClose, onOpenVisit }) => {
     const [chatMessages, setChatMessages] = useState([]);
     const [userInput, setUserInput] = useState('');
     const [isWaiting, setIsWaiting] = useState(false); // nothing of the answer is here yet
+    const [step, setStep] = useState(''); // what the server is doing right now
     const [isAnswering, setIsAnswering] = useState(false); // true until the whole answer is here
     const [announcement, setAnnouncement] = useState('');
     const listRef = useRef(null);
@@ -52,6 +66,7 @@ const ChatInterface = ({ open, onClose, allergies, medicines }) => {
         setChatMessages(prev => [...prev, { sender: 'user', text }]);
         setUserInput('');
         setIsWaiting(true);
+        setStep('Looking through your records');
         setIsAnswering(true);
 
         let answer = '';
@@ -65,11 +80,7 @@ const ChatInterface = ({ open, onClose, allergies, medicines }) => {
 
         try {
             // the server knows who we are from the login token
-            const response = await aiService.post('/chat/stream', {
-                query: text,
-                known_allergies: allergies,
-                current_medicines: medicines?.map(med => (med.dosage ? `${med.name} (${med.dosage})` : med.name)),
-            }, { adapter: 'fetch', responseType: 'stream' });
+            const response = await aiService.post('/chat/stream', { query: text }, { adapter: 'fetch', responseType: 'stream' });
 
             const reader = response.data.getReader();
             const decoder = new TextDecoder();
@@ -84,8 +95,8 @@ const ChatInterface = ({ open, onClose, allergies, medicines }) => {
                 for (const line of lines) {
                     const data = line.replace(/^data:/, '').trim();
                     if (!data || data === '[DONE]') continue;
-                    const { chunk, error } = JSON.parse(data);
-                    if (error) throw new Error(error);
+                    const { chunk, step: newStep } = JSON.parse(data);
+                    if (newStep) setStep(newStep);
                     if (chunk) addToAnswer(chunk);
                 }
             }
@@ -97,7 +108,7 @@ const ChatInterface = ({ open, onClose, allergies, medicines }) => {
             setIsWaiting(false);
             setIsAnswering(false);
             // screen readers get the finished answer once, not every little piece of it
-            setAnnouncement(answer);
+            setAnnouncement(answer.replace(/\s*\[visit[^\]]*\]/g, ''));
         }
     };
 
@@ -160,13 +171,13 @@ const ChatInterface = ({ open, onClose, allergies, medicines }) => {
                                 transition={{ duration: 0.18 }}
                                 className={msg.sender === 'user' ? 'ml-auto w-fit max-w-[85%] bg-blue text-white rounded-lg rounded-br-sm px-4 py-2.5' : 'space-y-2 max-w-[95%]'}
                             >
-                                {msg.sender === 'user' ? msg.text : <FormattedText text={msg.text} />}
+                                {msg.sender === 'user' ? msg.text : <FormattedText text={msg.text} onOpenVisit={onOpenVisit} />}
                             </motion.div>
                         ))}
 
                         {isWaiting && (
                             <p className="text-soft flex items-center gap-2">
-                                Looking through your records
+                                {step}
                                 <span className="flex gap-1" aria-hidden="true">
                                     {[0, 0.15, 0.3].map(delay => <span key={delay} className="w-1.5 h-1.5 rounded-full bg-soft" style={{ animation: `typing 1.1s ${delay}s infinite` }} />)}
                                 </span>

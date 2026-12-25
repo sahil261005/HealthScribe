@@ -68,7 +68,7 @@ const AddRecordContent = ({ step, setStep, firstFile, onClose, onSaved }) => {
     const [file, setFile] = useState(firstProblem ? null : firstFile);
     const [form, setForm] = useState(null);
     const [uploadPercent, setUploadPercent] = useState(0);
-    const [language, setLanguage] = useState(''); // empty = english
+    const [language, setLanguage] = useState(''); // empty = gemini, a language = sarvam
     const [isDragging, setIsDragging] = useState(false);
     const [pointedAt, setPointedAt] = useState(null);
     const [isRecording, setIsRecording] = useState(false);
@@ -83,8 +83,9 @@ const AddRecordContent = ({ step, setStep, firstFile, onClose, onSaved }) => {
     useEffect(() => () => abortRef.current?.abort(), []);
 
     const kind = file ? getFileKind(file) : null;
-    // the OCR for indian scripts only works on photos and pdfs, gemini handles the rest
-    const canPickLanguage = kind === 'image' || kind === 'pdf';
+    // sarvam only reads photos and pdfs, gemini handles the rest
+    const canUseSarvam = kind === 'image' || kind === 'pdf';
+    const useSarvam = canUseSarvam && language !== '';
     const canAddFile = step === 'pick' && !isRecording;
     const isReading = step === 'reading';
     const isReviewing = step === 'review' || step === 'saving';
@@ -149,9 +150,8 @@ const AddRecordContent = ({ step, setStep, firstFile, onClose, onSaved }) => {
         try {
             const formData = new FormData();
             formData.append('uploaded_file', file);
-            const useHybrid = canPickLanguage && language;
             const response = await aiService.post('/extract_data', formData, {
-                params: useHybrid ? { engine: 'hybrid', language } : { engine: 'gemini' },
+                params: useSarvam ? { engine: 'sarvam', language } : { engine: 'gemini' },
                 signal: controller.signal,
                 timeout: 300000, // recordings take a while
                 onUploadProgress: (e) => setUploadPercent(e.total ? Math.round((e.loaded / e.total) * 100) : 0),
@@ -161,7 +161,10 @@ const AddRecordContent = ({ step, setStep, firstFile, onClose, onSaved }) => {
             setStep('review');
         } catch (error) {
             if (controller.signal.aborted) return;
-            setErrorMessage(error.friendlyMessage || 'We could not read this file. Please try again.');
+            const message = error.friendlyMessage || 'We could not read this file. Please try again.';
+            // the two readers don't depend on each other
+            const isBusy = [429, 500, 503].includes(error.response?.status);
+            setErrorMessage(canUseSarvam && !useSarvam && isBusy ? `${message} You can also try the other reader above.` : message);
             setStep('pick');
         }
     };
@@ -198,8 +201,9 @@ const AddRecordContent = ({ step, setStep, firstFile, onClose, onSaved }) => {
                     <Panel>
                         <h3 className="text-[28px] sm:text-[34px]">{found ? `We found ${found}` : 'We could not find much here'}</h3>
                         <p className="mt-3 mb-8 text-soft max-w-[60ch]">
-                            Everything in <span className="marked marked-draw font-medium text-ink">yellow</span> was read by the AI. Compare it with your document, especially medicine names and doses.
+                            Everything in <span className="marked marked-draw font-medium text-ink">yellow</span> was read by {form.read_by || 'the AI'}. Compare it with your document, especially medicine names and doses.
                         </p>
+                        {form.note && <p role="status" className="rounded bg-alert-wash text-alert px-3 py-2.5 -mt-4 mb-6">{form.note}</p>}
                         <div className="bg-white border border-line rounded-lg p-4 sm:p-7"><ReviewForm form={form} setForm={setForm} /></div>
                     </Panel>
                 </div>
@@ -280,10 +284,10 @@ const AddRecordContent = ({ step, setStep, firstFile, onClose, onSaved }) => {
                         <Panel key="ready">
                             <h3 className="text-[34px] sm:text-[42px]">Is this the right one?</h3>
                             <p className="text-soft mt-3 mb-8 break-all">{file.name}</p>
-                            {canPickLanguage && (
+                            {canUseSarvam && (
                                 <fieldset className="mb-6">
                                     <legend className="font-medium mb-3">What is it written in?</legend>
-                                    {[['', 'English', 'Fastest, a few seconds'], [language || 'hi-IN', 'Hindi, Marathi or another Indian script', 'Uses a second reader made for Indian scripts. A bit slower']].map(([value, label, help], i) => (
+                                    {[['', 'English', 'Read by Google Gemini'], [language || 'hi-IN', 'Hindi, Marathi or another Indian language', 'Read by Sarvam, an Indian AI made for these languages']].map(([value, label, help], i) => (
                                         <label key={label} className={`flex gap-3 p-4 border rounded-lg cursor-pointer mb-2 transition-colors ${(i === 0) === (language === '') ? 'border-blue bg-white' : 'border-line hover:border-soft'}`}>
                                             <input type="radio" name="language" checked={(i === 0) === (language === '')} onChange={() => setLanguage(value)} className="form-radio mt-1 text-blue" />
                                             <span><span className="font-medium block">{label}</span><span className="text-sm text-soft">{help}</span></span>
@@ -304,7 +308,7 @@ const AddRecordContent = ({ step, setStep, firstFile, onClose, onSaved }) => {
                                 <button type="button" onClick={() => { setFile(null); setErrorMessage(''); }} className="btn btn-line">Choose another</button>
                             </div>
                             {error}
-                            <p className="text-[15px] text-soft mt-7 max-w-[56ch]">The file is sent to Google Gemini{language && canPickLanguage && ' and Sarvam AI'} to be read. HealthScribe doesn't keep a copy of it, only the details you save.</p>
+                            <p className="text-[15px] text-soft mt-7 max-w-[56ch]">HealthScribe doesn't keep your file, only the details you save. {useSarvam ? 'Sarvam keeps it for 45 days.' : 'Gemini runs on a free plan, where people at Google can look at files.'} This is a demo project, so please use made-up documents.</p>
                         </Panel>
                     )}
 
