@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { formatDoctorName } from '../utils';
+import { formatDoctorName, formatVitalValue } from '../utils';
 
 const SharedReport = ({ token }) => {
     const [data, setData] = useState(null);
@@ -100,7 +100,7 @@ const SharedReport = ({ token }) => {
                                     {latestVitals.map((v, i) => (
                                         <div key={i} className="shared-report-vital-cell">
                                             <div className="shared-report-vital-name">{v.name}</div>
-                                            <div className="shared-report-vital-value">{v.value}</div>
+                                            <div className="shared-report-vital-value">{formatVitalValue(v.name, v.value)}</div>
                                         </div>
                                     ))}
                                 </div>
