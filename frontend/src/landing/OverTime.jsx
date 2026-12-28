@@ -22,7 +22,7 @@ const PRESSURE = VISITS.filter(visit => visit.bp).reverse().map(visit => {
     return { id: visit.id, date: visit.date, doctor_name: visit.doctor, systolic, diastolic };
 });
 const PULSE = PRESSURE.map((point, i) => ({ ...point, value: [92, 88, 96, 82, 79, 77, 74, 72, 74][i] }));
-const TEMPERATURE = PRESSURE.map((point, i) => ({ ...point, value: [98.4, 98.6, 101.2, 98.6, 98.3, 98.5, 98.4, 98.6, 98.8][i] }));
+const TEMPERATURE = PRESSURE.map((point, i) => ({ ...point, value: [36.9, 37, 38.4, 37, 36.8, 36.9, 36.9, 37, 37.1][i] }));
 
 const LABS = [
     { name: 'Cholesterol', value: '212 mg/dL', ref_range: '< 200', flag: 'High' },
@@ -64,7 +64,7 @@ const OverTime = () => {
                         <p className="text-soft mt-1">Read from the same prescriptions. You don't type in anything.</p>
                     </div>
                     <SmallTrend title="Pulse" unit="per minute" points={PULSE} selectedId={visitId} onSelect={setVisitId} />
-                    <SmallTrend title="Temperature" unit="°F" points={TEMPERATURE} selectedId={visitId} onSelect={setVisitId} />
+                    <SmallTrend title="Temperature" unit="°C" points={TEMPERATURE} selectedId={visitId} onSelect={setVisitId} />
                 </div>
             </div>
 

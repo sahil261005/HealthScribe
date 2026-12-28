@@ -22,8 +22,8 @@ const pulseNote = (value, hasHeart) => {
     return { text: hasHeart ? 'Normal, the heart here beats at this speed' : 'Normal' };
 };
 const temperatureNote = (value) => {
-    if (value >= 100.4) return { text: 'Fever', isHigh: true };
-    if (value > 99.5) return { text: 'Slightly raised' };
+    if (value >= 38) return { text: 'Fever', isHigh: true };
+    if (value > 37.5) return { text: 'Slightly raised' };
     return { text: 'Normal' };
 };
 
@@ -79,7 +79,7 @@ const HealthNow = ({ records, selectedId, onSelect, onOpenVisit, isPaused }) => 
     const smallCharts = [
         !hasPressure && { key: 'halfPressure', title: 'Blood pressure, one number', unit: 'mmHg', points: trend('halfPressure') },
         { key: 'pulse', title: 'Pulse', unit: 'per minute', points: pulseTrend },
-        { key: 'temperature', title: 'Temperature', unit: '°F', points: temperatureTrend },
+        { key: 'temperature', title: 'Temperature', unit: '°C', points: temperatureTrend },
     ].filter(chart => chart && chart.points.length > 1);
 
     useEffect(() => {
@@ -242,7 +242,7 @@ const HealthNow = ({ records, selectedId, onSelect, onOpenVisit, isPaused }) => 
                     </Reading>
                     <Reading title="Temperature" visit={temperature} isFromThisVisit={temperature === visit} note={temperature && temperatureNote(temperature.temperature)}>
                         <div className="flex items-end gap-4">
-                            <p className="font-display text-[40px] leading-none tracking-tight tabular-nums my-1.5 whitespace-nowrap"><NumberFlow value={temperature?.temperature || 0} /><span className="font-sans text-[15px] tracking-normal text-soft"> °F</span></p>
+                            <p className="font-display text-[40px] leading-none tracking-tight tabular-nums my-1.5 whitespace-nowrap"><NumberFlow value={temperature?.temperature || 0} /><span className="font-sans text-[15px] tracking-normal text-soft"> °C</span></p>
                             <div className="flex-1 max-sm:hidden"><Sparkline points={temperatureTrend} shown={temperatureTrend.findIndex(p => p.id === temperature?.id)} label="Temperature" height={44} /></div>
                         </div>
                     </Reading>

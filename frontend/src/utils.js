@@ -29,6 +29,16 @@ export const firstNumber = (text) => {
     return match ? parseFloat(match[0]) : null;
 };
 
+// nobody has a body temperature of 45 F, so a small number is already celsius
+export const toCelsius = (number) => (number < 45 ? number : Math.round(((number - 32) / 1.8) * 10) / 10);
+
+// "98.4 F" -> "36.9 °C", every other vital stays the way it was written
+export const formatVital = ({ name, value }) => {
+    const isTemperature = /^(temp|temperature)$/i.test((name || '').trim());
+    const number = isTemperature && firstNumber(value);
+    return number ? `${toCelsius(number)} °C` : value;
+};
+
 // the vitals are saved as text the way they were written on the prescription,
 // this turns them into numbers for the charts
 export const getVitals = (record) => {
@@ -50,8 +60,7 @@ export const getVitals = (record) => {
             result.pulse = firstNumber(value);
         } else if (key === 'temp' || key === 'temperature') {
             const number = firstNumber(value);
-            // nobody has a body temperature of 45 F, so a small number has to be celsius
-            if (number) result.temperature = number < 45 ? Math.round((number * 1.8 + 32) * 10) / 10 : number;
+            if (number) result.temperature = toCelsius(number);
         }
     });
     return result;

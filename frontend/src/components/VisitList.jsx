@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { AudioLines, ChevronDown, FileText, FlaskConical, Pill, ScanLine, Search, Syringe } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../api';
-import { doseText, formatDate, formatDoctorName, joinWords } from '../utils';
+import { doseText, formatDate, formatDoctorName, formatVital, joinWords } from '../utils';
 import ConfirmDialog from './ConfirmDialog';
 import { LabTable } from './LabResults';
 
@@ -69,7 +69,7 @@ const VisitDetails = ({ record, onDelete }) => {
                     {vitals.map((v, i) => (
                         <div key={i}>
                             <dt className="text-sm text-soft">{VITAL_NAMES[v.name.toLowerCase()] || v.name}</dt>
-                            <dd className="font-display text-2xl tabular-nums">{v.value}</dd>
+                            <dd className="font-display text-2xl tabular-nums">{formatVital(v)}</dd>
                         </div>
                     ))}
                 </dl>

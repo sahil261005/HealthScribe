@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Printer } from 'lucide-react';
-import { formatDate, formatDoctorName } from '../utils';
+import { formatDate, formatDoctorName, formatVital } from '../utils';
 import DoctorSummary from './DoctorSummary';
 import { LabTable } from './LabResults';
 import Logo from './Logo';
@@ -106,7 +106,7 @@ const SharedReport = ({ token }) => {
                                             ))}
                                         </ul>
                                     )}
-                                    {vitals.length > 0 && <p className="mt-3 tabular-nums">{vitals.map(v => `${VITAL_NAMES[v.name.toLowerCase()] || v.name} ${v.value}`).join(', ')}</p>}
+                                    {vitals.length > 0 && <p className="mt-3 tabular-nums">{vitals.map(v => `${VITAL_NAMES[v.name.toLowerCase()] || v.name} ${formatVital(v)}`).join(', ')}</p>}
                                     {record.lab_results?.length > 0 && <div className="mt-2"><LabTable results={record.lab_results} /></div>}
                                 </div>
                             </li>
