@@ -5,8 +5,8 @@ from datetime import date, timedelta
 NAME = "Aarav"
 ALLERGIES = "Penicillin"
 
-IYER, DESHMUKH, QURESHI = "Dr. Meera Iyer", "Dr. Rohan Deshmukh", "Dr. Sana Qureshi"
-RAO, NAIR = "Dr. Kavita Rao", "Dr. Arjun Nair"
+# the family doctor, a second clinic, and the heart doctor. they don't see what the others prescribe
+IYER, DESHMUKH, RAO = "Dr. Meera Iyer", "Dr. Rohan Deshmukh", "Dr. Kavita Rao"
 PRESSURE, HEART = "High blood pressure", "Irregular heartbeat"
 
 # written as text because the real records are saved like that too
@@ -29,7 +29,7 @@ VISITS = [
      [("Telma 40", "1-0-0", PRESSURE), ("Amlong 5", "0-0-1", PRESSURE)]),
     (202, DESHMUKH, "Both blood pressure tablets were replaced by one that has both inside.", PRESSURE, "134/86", "79",
      "", [("Telma AM", "1-0-0", PRESSURE)]),
-    (132, QURESHI, "Itchy skin rash on the arm.", "Itching", "131/84", "77", "",
+    (132, IYER, "Itchy skin rash on the arm.", "Itching", "131/84", "77", "",
      [("Cetirizine 10", "0-0-1, 10 days", "Itching"), ("Candid B cream", "twice a day, 2 weeks", "Skin rash")]),
     (100, IYER, "Acidity after meals. Blood pressure is fine.", "Acidity", "128/82", "74", "98.4 F",
      [("Telma AM", "1-0-0", PRESSURE), ("Pan 40", "1-0-0, before food", "Acidity")]),
@@ -39,7 +39,7 @@ VISITS = [
      [("Telma AM", "1-0-0", PRESSURE), ("Met XL 25", "1-0-1", HEART)]),
     (4, DESHMUKH, "Knee pain after a long walk.", "Knee pain", "126/80", "74", "",
      [("Zerodol P", "1-0-1, 10 days", "Knee pain"), ("Famocid 20", "0-0-1", "Acidity")]),
-    (2, NAIR, "Sore throat with fever.", "Sore throat", "128/82", "80", "100.2 F",
+    (2, IYER, "Sore throat with fever.", "Sore throat", "128/82", "80", "100.2 F",
      [("Augmentin 625", "1-0-1, 7 days", "Sore throat"), ("Dolo 650", "1-1-1, 5 days", "Fever")]),
 ]
 
