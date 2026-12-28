@@ -169,9 +169,14 @@ const SafetySection = ({ check, status, onRetry, onTaking, allergies, onAllergie
                             <button type="button" onClick={onRetry} className="btn btn-line btn-small">Try again</button>
                         </>
                     )}
-                    {status === 'done' && medicines.length === 0 && (
+                    {status === 'done' && medicines.length === 0 && (check?.medicines?.length > 0 ? (
+                        <>
+                            <p className="mt-3 mb-4 text-soft">You have {check.medicines.length} medicines on file, but they are finished, stopped or more than a year old. Do you still take one of them? Tell us, and it's checked here.</p>
+                            <button type="button" onClick={() => document.getElementById('medicines')?.scrollIntoView({ behavior: 'smooth' })} className="btn btn-line btn-small">Show my medicines</button>
+                        </>
+                    ) : (
                         <p className="mt-3 text-soft">Add a prescription and its medicines show up here.</p>
-                    )}
+                    ))}
                     {status === 'done' && medicines.length === 1 && problems.length === 0 && (
                         <p className="mt-3 text-soft">You only take one. As soon as there is a second one, they are compared.</p>
                     )}

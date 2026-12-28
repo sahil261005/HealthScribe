@@ -146,6 +146,8 @@ const ReviewForm = ({ form, setForm }) => {
                         <Field key={key} label={label} value={form.vitals[key]} aiValue={form.ai.vitals?.[key]} onChange={(v) => setValue('vitals', { ...form.vitals, [key]: v })} />
                     ))}
                 </div>
+                {/* a blood pressure with one number can't be put in the chart */}
+                {/^\s*\d+\s*(mm ?hg)?\s*$/i.test(form.vitals.bp || '') && <p role="status" className="text-sm text-soft mt-1.5">Blood pressure needs two numbers, like 120/80. If the paper has only one, leave it like this.</p>}
             </Section>
 
             <Section title="Lab results" addLabel="Add result" onAdd={() => addRow('lab_results', { name: '', value: '', ref_range: '', flag: '' })}>

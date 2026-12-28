@@ -3,7 +3,7 @@ import NumberFlow from '@number-flow/react';
 import { useReducedMotion } from 'motion/react';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Minus, Pause, Play } from 'lucide-react';
 import { doseText, formatDate, formatDoctorName, getVitals } from '../utils';
-import { PressureTimeline, Sparkline } from './VitalsCharts';
+import { PressureTimeline, SmallTrend, Sparkline } from './VitalsCharts';
 
 const PLAY_SPEED = 1300; // ms per visit
 
@@ -33,7 +33,7 @@ const lastMeasured = (visits, index, key) => {
     return null;
 };
 
-const Reading = ({ title, visit, isFromThisVisit, note, children, innerRef }) => (
+const Reading = ({ title, visit, isFromThisVisit, note, children, innerRef, missing }) => (
     <div>
         <h3 ref={innerRef} className="font-sans text-[15px] font-medium tracking-normal">{title}</h3>
         {visit ? (
@@ -42,7 +42,7 @@ const Reading = ({ title, visit, isFromThisVisit, note, children, innerRef }) =>
                 <p className={`text-[15px] ${note.isHigh ? 'text-alert' : 'text-soft'}`}>{note.text}</p>
                 {!isFromThisVisit && <p className="text-[15px] text-soft">Measured on {formatDate(visit.date)}</p>}
             </>
-        ) : <p className="text-soft mt-1">Not in your records yet</p>}
+        ) : <p className="text-soft mt-1">{missing || 'Not in your records yet'}</p>}
     </div>
 );
 
@@ -72,6 +72,15 @@ const HealthNow = ({ records, selectedId, onSelect, onOpenVisit, isPaused }) => 
     const trend = (key) => visits.filter(v => v[key]).map(v => ({ id: v.id, date: v.date, value: v[key] }));
     const pulseTrend = trend('pulse');
     const temperatureTrend = trend('temperature');
+    const hasPressure = visits.some(v => v.systolic);
+    const half = lastMeasured(visits, index, 'halfPressure');
+
+    // the small charts under the heart. a line needs two visits
+    const smallCharts = [
+        !hasPressure && { key: 'halfPressure', title: 'Blood pressure, one number', unit: 'mmHg', points: trend('halfPressure') },
+        { key: 'pulse', title: 'Pulse', unit: 'per minute', points: pulseTrend },
+        { key: 'temperature', title: 'Temperature', unit: '°F', points: temperatureTrend },
+    ].filter(chart => chart && chart.points.length > 1);
 
     useEffect(() => {
         let isGone = false;
@@ -211,7 +220,14 @@ const HealthNow = ({ records, selectedId, onSelect, onOpenVisit, isPaused }) => 
 
                 <div className={`relative grid grid-cols-2 content-start gap-x-6 gap-y-6 max-lg:mt-6 ${noHeart ? '' : 'lg:grid-cols-1'}`}>
                     <div className={`col-span-2 ${noHeart ? '' : 'lg:col-span-1'}`}>
-                        <Reading title="Blood pressure" innerRef={(el) => { labelsRef.current[0] = el; }} visit={pressure} isFromThisVisit={pressure === visit} note={pressure && pressureNote(pressure)}>
+                        <Reading
+                            title="Blood pressure"
+                            innerRef={(el) => { labelsRef.current[0] = el; }}
+                            visit={pressure}
+                            isFromThisVisit={pressure === visit}
+                            note={pressure && pressureNote(pressure)}
+                            missing={half && `Only ${half.halfPressure} was saved. It needs two numbers, like 120/80.`}
+                        >
                             <p className="font-display text-[clamp(60px,7vw,84px)] leading-none tracking-tight tabular-nums -my-1 whitespace-nowrap">
                                 <span ref={upperRef} className="inline-block origin-bottom-left"><NumberFlow value={pressure?.systolic || 0} /></span>/<span ref={lowerRef} className="inline-block origin-bottom-left"><NumberFlow value={pressure?.diastolic || 0} /></span>
                             </p>
@@ -233,7 +249,7 @@ const HealthNow = ({ records, selectedId, onSelect, onOpenVisit, isPaused }) => 
                 </div>
             </div>
 
-            {pressure || visits.some(v => v.systolic) ? (
+            {hasPressure ? (
                 <div className="px-3 sm:px-8 pt-8 pb-5">
                     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-2 max-sm:px-2">
                         <div>
@@ -255,7 +271,22 @@ const HealthNow = ({ records, selectedId, onSelect, onOpenVisit, isPaused }) => 
                     <PressureTimeline visits={visits} selectedId={visit.id} onSelect={handleSelect} />
                 </div>
             ) : (
-                <p className="text-soft px-5 sm:px-8 py-7">No blood pressure in your records yet. As soon as a prescription has one, you see it here over time.</p>
+                <div className="px-5 sm:px-8 pt-8 pb-5">
+                    <h3 className="text-[22px]">Your readings over time</h3>
+                    <p className="text-soft text-[15px] mt-1 max-w-[72ch]">
+                        {smallCharts.length > 0 ? 'Click on a line to go to that visit. ' : 'After two visits with a pulse or temperature you see here if they go up or down. '}
+                        The big blood pressure chart shows up as soon as a visit has both numbers, like 120/80.
+                    </p>
+                </div>
+            )}
+
+            {/* next to the heart there is no room for these lines on a phone */}
+            {smallCharts.length > 0 && (
+                <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-10 gap-y-8 px-5 sm:px-8 pt-2 pb-8 ${hasPressure ? 'sm:hidden' : ''}`}>
+                    {smallCharts.map(({ key, title, unit, points }) => (
+                        <SmallTrend key={key} title={title} unit={unit} points={points} selectedId={(lastMeasured(visits, index, key) || points[0]).id} onSelect={handleSelect} />
+                    ))}
+                </div>
             )}
         </section>
     );

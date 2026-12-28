@@ -86,7 +86,7 @@ const MedicineHistory = ({ records, medicines: checked = [], onTaking, onOpenVis
                     <div ref={ref} className="relative h-6 mr-3">
                         {months.map((date, i) => i % step === 0 && (!onOpenVisit || position(date.getTime()) < 93) && (
                             <span key={i} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${position(date.getTime())}%` }}>
-                                {date.toLocaleDateString('en-GB', date.getMonth() === 0 ? { month: 'short', year: 'numeric' } : { month: 'short' })}
+                                {date.toLocaleDateString('en-GB', date.getMonth() === 0 || months.length > 24 ? { month: 'short', year: 'numeric' } : { month: 'short' })}
                             </span>
                         ))}
                         {onOpenVisit && <span className="absolute left-full -translate-x-1/2 text-ink font-medium">Today</span>}
@@ -100,7 +100,7 @@ const MedicineHistory = ({ records, medicines: checked = [], onTaking, onOpenVis
                             <div key={med.name} className="group/row grid sm:grid-cols-[230px_1fr] gap-x-8 items-center py-1.5 -mx-3 px-3 rounded hover:bg-ink/[0.045] transition-colors duration-150">
                                 <p className="leading-snug">
                                     <span className="font-medium">{med.name}</span> <span className="text-[15px] text-soft">{med.visits[0].dosage}</span>
-                                    {med.status && <span className={`block text-sm ${med.isCurrent ? 'text-blue' : 'text-soft'}`}>{statusText(med)}{med.status === 'stopped' && onTaking && <>. <button type="button" onClick={() => onTaking(med.id, true)} aria-label={`I still take ${med.name}`} className="underline underline-offset-4 decoration-line hover:text-ink">I still take it</button></>}</span>}
+                                    {med.status && <span className={`block text-sm ${med.isCurrent ? 'text-blue' : 'text-soft'}`}>{statusText(med)}{['stopped', 'finished'].includes(med.status) && onTaking && <>. <button type="button" onClick={() => onTaking(med.id, true)} aria-label={`I still take ${med.name}`} className="underline underline-offset-4 decoration-line hover:text-ink">I still take it</button></>}</span>}
                                 </p>
                                 <div className="relative h-9 mr-3">
                                     {med.visits.map(({ record, end, isCurrent }) => (

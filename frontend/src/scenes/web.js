@@ -95,6 +95,7 @@ export function createWeb(box, { labels, still, onSelect }) {
         });
 
         beads = new InstancedMesh(new SphereGeometry(0.055, 14, 10), new MeshBasicMaterial({ color: ALERT, toneMapped: false }), Math.max(1, threads.length * BEADS));
+        beads.count = threads.length * BEADS; // without threads there would be one bead in the middle
         beads.frustumCulled = false;
         table.add(beads);
         stage.draw();

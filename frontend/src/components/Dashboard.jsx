@@ -172,7 +172,7 @@ const Dashboard = ({ refreshKey, onAdd, safety, onDismissSafety, visitToOpen, is
         <div className="pt-10 pb-24">
             <header className="flex flex-wrap items-start justify-between gap-x-10 gap-y-6 mb-8">
                 <div>
-                    <h1 className="text-[clamp(40px,6vw,64px)]">{name}'s records</h1>
+                    <h1 className="text-[clamp(40px,6vw,64px)] [overflow-wrap:anywhere]">{name}'s records</h1>
                     <Overview records={records} doctorCount={doctorCount} problemCount={findProblems(check).length} />
                 </div>
                 <button type="button" onClick={() => setIsShareOpen(true)} className="btn btn-line mt-2"><Share2 size={17} />Share with a doctor</button>

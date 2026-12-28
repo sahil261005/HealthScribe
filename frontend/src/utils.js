@@ -42,6 +42,9 @@ export const getVitals = (record) => {
             if (match) {
                 result.systolic = Number(match[1]);
                 result.diastolic = Number(match[2]);
+            } else {
+                // only "120". we don't know the other number, so it can't go in the big chart
+                result.halfPressure = firstNumber(value);
             }
         } else if (key === 'pulse' || key === 'heart rate' || key === 'hr') {
             result.pulse = firstNumber(value);
