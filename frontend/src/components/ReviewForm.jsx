@@ -4,6 +4,7 @@ import { Plus, TriangleAlert, X } from 'lucide-react';
 import api from '../api';
 import { withId } from '../reviewData';
 import { joinWords } from '../utils';
+import AllergyHint from './AllergyHint';
 
 const DOCUMENT_TYPES = ['Prescription', 'Lab Report', 'Consultation Recording', 'Discharge Summary', 'Scan Report', 'Vaccination Record', 'Other'];
 
@@ -94,7 +95,7 @@ const ReviewForm = ({ form, setForm }) => {
         <Section title={title} addLabel={addLabel} onAdd={() => addRow(list, { value: '' })}>
             <AnimatePresence initial={false}>
                 {form[list].map(row => (
-                    <Row key={row.id} onRemove={() => removeRow(list, row.id)} removeLabel={`Remove ${row.value || 'row'}`}>
+                    <Row key={row.id} onRemove={() => removeRow(list, row.id)} removeLabel={`Remove ${row.value || 'row'}`} note={list === 'allergies' && <AllergyHint name={row.value} onReplace={(right) => changeRow(list, row.id, 'value', right)} />}>
                         <Field hideLabel label={placeholder} value={row.value} aiValue={row.ai?.value} onChange={(v) => changeRow(list, row.id, 'value', v)} />
                     </Row>
                 ))}

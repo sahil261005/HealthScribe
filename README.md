@@ -78,6 +78,8 @@ copy is deleted afterwards.
   ingredient could hide a real danger.
 - The ingredients are compared with the allergy list (also by family: penicillin → amoxicillin) and with 40,202 known
   interactions between ingredients.
+- An allergy with a typo would never give a warning, so the app asks "Did you mean Penicillin?" (`check_allergy`). It never
+  changes the word itself. Food allergies are saved and shown to the doctor, but they can't be checked against medicines.
 - A newer prescription only replaces an older one if it's the same medicine or from the same doctor. Two doctors may not know
   about each other, so in that case both stay and the patient sees the double ingredient.
 - Every medicine taken now is compared with older ones from other doctors (`find_changes`), by ingredient and by problem.
@@ -328,6 +330,7 @@ run `python manage.py reembed_records` in `backend/`.
 - `GET /api/safety/` - medicines with their status, allergy conflicts, interactions, double ingredients, and what could not be checked
 - `POST /api/medicines/<id>/` - answer to "Still taking this?" (`{"taking": true}`)
 - `GET /api/medicines/lookup/?name=<name>` - what is inside a medicine
+- `GET /api/allergies/check/?name=<name>` - can this allergy be checked, and if not, what was probably meant
 - `GET /api/interactions/<id>/explain/` - one sentence about an interaction
 - `POST / DELETE /api/share/generate/` - create / turn off the share link, `GET /api/share/<token>/` - view a shared report
 

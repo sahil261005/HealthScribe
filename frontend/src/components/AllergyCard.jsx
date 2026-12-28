@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../api';
+import AllergyHint from './AllergyHint';
 import Modal from './Modal';
 
 // new medicines are checked against this list, so the user has to be able to fix it
@@ -25,9 +26,10 @@ const AllergyCard = ({ allergies, onChange }) => {
         setNewAllergy('');
     };
 
-    const handleSave = async () => {
-        // someone may type a name and press save without pressing add first
-        const list = newAllergy.trim() ? [...draft, newAllergy.trim()] : draft;
+    // puts the right spelling in the place of the wrong one, but not twice in the list
+    const replace = (list, wrong, right) => [...new Set(list.map(a => (a === wrong ? right : a)))];
+
+    const save = async (list) => {
         setIsSaving(true);
         try {
             const response = await api.patch('auth/profile/', { known_allergies: list });
@@ -41,6 +43,9 @@ const AllergyCard = ({ allergies, onChange }) => {
         }
     };
 
+    // someone may type a name and press save without pressing add first
+    const handleSave = () => save(newAllergy.trim() ? [...draft, newAllergy.trim()] : draft);
+
     return (
         <div>
             <div className="flex items-center justify-between">
@@ -52,15 +57,22 @@ const AllergyCard = ({ allergies, onChange }) => {
             ) : (
                 <p className="text-soft mt-2">None on file. Add yours so new medicines can be checked against them.</p>
             )}
+            {!isEditing && allergies.map(allergy => (
+                <AllergyHint key={allergy} name={allergy} onlySuggestions onReplace={(right) => save(replace(allergies, allergy, right))} />
+            ))}
+            {!isEditing && error && <p role="alert" className="text-alert mt-2">{error}</p>}
 
             <Modal open={isEditing} onClose={() => setIsEditing(false)} title="Your allergies">
                 <div className="px-6 pb-6">
-                    <p className="text-soft mt-1 mb-5">Every new medicine is checked against this list.</p>
+                    <p className="text-soft mt-1 mb-5">Every new medicine is checked against your medicine allergies. Food and other allergies are saved for your doctor, but we can't check those.</p>
                     <ul className="mb-4">
                         {draft.map(allergy => (
-                            <li key={allergy} className="flex items-center justify-between border-b border-line py-1">
-                                {allergy}
-                                <button type="button" onClick={() => setDraft(draft.filter(a => a !== allergy))} className="icon-btn" aria-label={`Remove ${allergy}`}><X size={18} /></button>
+                            <li key={allergy} className="border-b border-line py-1">
+                                <div className="flex items-center justify-between">
+                                    {allergy}
+                                    <button type="button" onClick={() => setDraft(draft.filter(a => a !== allergy))} className="icon-btn" aria-label={`Remove ${allergy}`}><X size={18} /></button>
+                                </div>
+                                <AllergyHint name={allergy} onReplace={(right) => setDraft(replace(draft, allergy, right))} />
                             </li>
                         ))}
                     </ul>

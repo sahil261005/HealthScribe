@@ -4,6 +4,9 @@
 
 import re
 from datetime import date, timedelta
+from difflib import get_close_matches
+
+from django.db.models import F
 
 from .models import HealthEntity, Interaction, Medicine
 
@@ -26,6 +29,10 @@ FAMILIES = {
     "nsaid": r"\bnsaid|pain ?killer|aspirin|profen\b|fenac\b|coxib\b|oxicam\b|naproxen|ketorolac|mefenamic|nimesulide"
              r"|indomethacin|etodolac",
 }
+
+# people are allergic to these, but there is also a medicine with this name ("Cat" is an antibiotic).
+# we don't look them up, or a cat allergy would warn about antibiotics
+NOT_MEDICINES = ["milk", "cat", "crab", "corn", "lemon", "smoke", "gelatin"]
 
 # "no penicillin allergy", "nil", "NKDA" (no known drug allergies) are not allergies
 NO_ALLERGY = re.compile(r"^(no|nil|none|not|nka|nkda|na|n/a|denies)\b", re.IGNORECASE)
@@ -111,8 +118,27 @@ def get_family(text):
 def prepare_allergies(allergies):
     # an allergy can be an ingredient, a family, or a brand like "Brufen", so we add what is inside
     # the brand. done once for the whole list, because every lookup asks the database
-    return [(allergy, " ".join([allergy.lower()] + find_ingredients(allergy)))
+    return [(allergy, " ".join([allergy.lower()] + find_allergy_ingredients(allergy)))
             for allergy in allergies if not means_no_allergy(allergy)]
+
+
+def find_allergy_ingredients(allergy):
+    if allergy.lower().strip() in NOT_MEDICINES:
+        return []
+    return find_ingredients(allergy)
+
+
+def check_allergy(allergy):
+    # can we compare this allergy with medicines? if not, maybe it's only spelled wrong.
+    # returns (True or False, the word they probably meant or None).
+    # we never change it ourselves, a wrong guess could hide a real allergy
+    if get_family(allergy) or find_allergy_ingredients(allergy):
+        return True, None
+    # an ingredient is in the table as itself ("paracetamol" -> "paracetamol"), these are about 1,700
+    words = list(Medicine.objects.filter(name=F("ingredients")).values_list("name", flat=True)) + list(FAMILIES)
+    # 0.8 = at least 80% the same letters. "penicilin" -> "penicillin", but nothing for "peanuts"
+    similar = get_close_matches(allergy.lower().strip(), words, n=1, cutoff=0.8)
+    return False, similar[0].capitalize() if similar else None
 
 
 def find_allergy(name, ingredients, prepared_allergies):

@@ -24,6 +24,7 @@ urlpatterns = [
 
     path('safety/', views.SafetyView.as_view()),
     path('medicines/lookup/', views.MedicineLookupView.as_view()),
+    path('allergies/check/', views.AllergyCheckView.as_view()),
     path('medicines/<int:medicine_id>/', views.StillTakingView.as_view()),
     path('interactions/<int:interaction_id>/explain/', views.ExplainInteractionView.as_view()),
 

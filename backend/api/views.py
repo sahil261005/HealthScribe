@@ -17,8 +17,9 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from .ai_service import call_ai_service, call_in_background
-from .medicines import (find_allergy, find_changes, find_clashes, find_ingredients, find_not_checked, get_current,
-                        get_medicine_history, get_problem, means_no_allergy, prepare_allergies, split_ingredients)
+from .medicines import (check_allergy, find_allergy, find_changes, find_clashes, find_ingredients, find_not_checked,
+                        get_current, get_medicine_history, get_problem, means_no_allergy, prepare_allergies,
+                        split_ingredients)
 from .models import HealthEntity, Interaction, MedicalRecord, ShareableLink, UserProfile
 from .sample_patient import ALLERGIES, NAME, get_sample_records
 from .serializers import LoginSerializer, UserProfileSerializer, UserRegistrationSerializer
@@ -424,6 +425,13 @@ class MedicineLookupView(APIView):
         ingredients = find_ingredients(name)
         allergy = find_allergy(name, ingredients, prepare_allergies(get_allergies(request.user)))
         return Response({"ingredients": ingredients, "allergy": allergy})
+
+
+class AllergyCheckView(APIView):
+    # "Did you mean Penicillin?" - an allergy with a typo would never give a warning
+    def get(self, request):
+        known, suggestion = check_allergy(clean_text(request.query_params.get('name')))
+        return Response({"known": known, "suggestion": suggestion})
 
 
 class ExplainThrottle(UserRateThrottle):
