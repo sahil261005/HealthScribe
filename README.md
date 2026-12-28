@@ -143,18 +143,17 @@ Indian patient histories or full prescriptions with labels.
 
 | | October: search only | December: search + functions |
 |---|---|---|
-| Model | Gemini 3.5 Flash-Lite | **GLM 5.3 Flash (stand-in)** |
-| Answer accuracy (61 answerable questions) | 56 / 61 | 61 / 61 |
-| ... on the harder questions (29) | 25 / 29 | 29 / 29 |
-| Correctly refused out-of-scope questions | 9 / 9 | 8 / 9 |
-| Median / slowest answer | 1.07s / 7.3s | 0.8s / 2.8s |
+| Model | Gemini 3.5 Flash-Lite | Gemini 3.5 Flash-Lite |
+| Answer accuracy (61 answerable questions) | 56 / 61 | **59 / 61** |
+| ... on the harder questions (29) | 25 / 29 | **27 / 29** |
+| Correctly refused out-of-scope questions | 9 / 9 | 9 / 9 |
+| Median / slowest answer | 1.07s / 7.3s | 1.95s / 4.0s |
 
 Read this with care:
-- The Gemini key was blocked at that time, so another model answered. The numbers show that the functions work, not how good Gemini
-  is with them. The script has to run again with Gemini. A first try with
-  a new key and real Gemini (9 of these questions) gave 8 right answers in 2 to 7 seconds, the ninth hit the limit of 15 requests per minute.
+- Both wrong answers were the same mistake: antibiotic eye drops were missing in "list all antibiotics". After this run the
+  function got a hint about it. Then these two questions and a new similar one were right in 11 of 12 tries, so it can still happen.
+- It is slower than in October, because a function call means asking Gemini twice.
 - The prompt was improved after looking at mistakes in these same questions, so this is not an independent test.
-- The one "wrong" refusal is "No, according to your records you have no allergies", which is a fair answer.
 - The embeddings came from a saved file and everything ran on one laptop. Online it is slower.
 
 **Sarvam reader** - 10 of the 30 Hindi and Marathi prescriptions (18 medicines): 15 of 18 names exactly right, 1 made-up name, all

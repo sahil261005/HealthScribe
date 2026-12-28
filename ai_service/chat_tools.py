@@ -18,6 +18,9 @@ STEPS = {
     "search_records": "Searching your records again",
 }
 
+# without this gemini sometimes forgot the antibiotic eye drops
+GROUP_HINT = "For a group like antibiotics check every line. Eye drops, creams and syrups count too."
+
 # the status comes from django
 STATUS = {
     "active": "takes it now",
@@ -138,7 +141,9 @@ def get_tools(data, search):
                 matches.append(line)
         if not matches:
             # nobody writes "antibiotic" on a prescription, but gemini knows which of these are one
-            return f"No medicine has the word {word} in it. These are all medicines:\n" + join_lines(lines)
+            return f"No medicine has the word {word} in it. These are all medicines. {GROUP_HINT}\n" + join_lines(lines)
+        if not word:
+            return f"{len(matches)} prescriptions found. {GROUP_HINT}\n" + join_lines(matches)
         return f"{len(matches)} prescriptions found.\n" + join_lines(matches)
 
     @tool
