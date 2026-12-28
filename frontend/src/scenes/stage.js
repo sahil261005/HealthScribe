@@ -108,8 +108,9 @@ export function createStage(box, { fitWidth, fitHeight, floor, cameraHeight = 1,
     });
     resizeObserver.observe(box);
 
-    const visibility = new IntersectionObserver(([entry]) => {
-        isVisible = entry.isIntersecting;
+    const visibility = new IntersectionObserver((entries) => {
+        // after a quick jump there can be two at once (hidden, then visible), only the newest counts
+        isVisible = entries.at(-1).isIntersecting;
         lastTime = 0;
         draw();
     }, { rootMargin: '80px' });

@@ -49,8 +49,8 @@ const HeartScene = ({ progress, pins, fallback }) => {
 
         let isOnScreen = true;
         const updateActive = () => heart.setActive(isOnScreen && document.visibilityState === 'visible');
-        const observer = new IntersectionObserver(([entry]) => {
-            isOnScreen = entry.isIntersecting;
+        const observer = new IntersectionObserver((entries) => {
+            isOnScreen = entries.at(-1).isIntersecting; // there can be two at once, only the newest counts
             updateActive();
         }, { rootMargin: '100px' });
         observer.observe(box);
