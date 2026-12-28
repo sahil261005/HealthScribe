@@ -11,6 +11,7 @@ import HealthNow from './HealthNow';
 import LabResults, { latestResults } from './LabResults';
 import MedicineHistory from './MedicineHistory';
 import SafetySection from './SafetySection';
+import SampleButton from './SampleButton';
 import ShareDialog from './ShareDialog';
 import VisitList from './VisitList';
 
@@ -175,7 +176,10 @@ const Dashboard = ({ refreshKey, onAdd, safety, onDismissSafety, visitToOpen, is
                     <h1 className="text-[clamp(40px,6vw,64px)] [overflow-wrap:anywhere]">{name}'s records</h1>
                     <Overview records={records} doctorCount={doctorCount} problemCount={findProblems(check).length} />
                 </div>
-                <button type="button" onClick={() => setIsShareOpen(true)} className="btn btn-line mt-2"><Share2 size={17} />Share with a doctor</button>
+                <div className="flex flex-wrap gap-2 mt-2">
+                    <SampleButton label="See a sample patient" />
+                    <button type="button" onClick={() => setIsShareOpen(true)} className="btn btn-line"><Share2 size={17} />Share with a doctor</button>
+                </div>
             </header>
 
             {hasSafetyNote && <SafetyAlert warnings={safety.warnings} notChecked={safety.notChecked || []} onDismiss={onDismissSafety} />}

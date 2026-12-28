@@ -10,7 +10,7 @@ import Logo from './Logo';
 // everything you see after logging in. it's removed from the page on logout, so nothing
 // (like medicine warnings) is left over for the next person who logs in
 const RecordsApp = () => {
-    const { logout, user } = useAuth();
+    const { logout, user, closeSample, hasOwnLogin } = useAuth();
     const [isAddOpen, setIsAddOpen] = useState(false);
     const [droppedFile, setDroppedFile] = useState(null); // dropped on the empty dashboard
     const [isChatOpen, setIsChatOpen] = useState(false);
@@ -55,13 +55,18 @@ const RecordsApp = () => {
         window.location.hash = 'signup';
     };
 
+    const handleBack = () => {
+        window.scrollTo(0, 0);
+        closeSample();
+    };
+
     return (
         <div className={`min-h-dvh transition-[padding] duration-300 ${isChatOpen ? 'xl:pr-[420px]' : ''}`}>
             {user?.is_sample && (
                 <div className="bg-ink text-white">
                     <div className="max-w-page mx-auto px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-[15px]">
                         <p>{user.first_name} is a made-up patient. This copy is only yours, so try everything. It gets deleted later.</p>
-                        <button type="button" onClick={handleSignup} className="underline underline-offset-4 decoration-white/50 hover:decoration-white">Create your own account</button>
+                        <button type="button" onClick={hasOwnLogin ? handleBack : handleSignup} className="underline underline-offset-4 decoration-white/50 hover:decoration-white">{hasOwnLogin ? 'Back to my records' : 'Create your own account'}</button>
                     </div>
                 </div>
             )}

@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Camera, Mic, Upload } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { getAccepted } from '../files';
 import MiniSheet from '../landing/MiniSheet';
 import { ChestXray, HindiPrescription, LabReport, Spreadsheet, VisitVideo, VoiceNote } from '../landing/samples';
 import { VISITS } from '../landing/sampleVisits';
 import AllergyCard from './AllergyCard';
 import Handwriting from './Handwriting';
+import SampleButton from './SampleButton';
 
 // what sticks out of the folder. turn = nobody puts papers in perfectly straight
 const PAPERS = [
@@ -38,6 +40,7 @@ const Capsule = ({ className }) => (
 
 // what a new account sees: an empty folder to put the first paper in
 const FirstRecord = ({ onAdd, allergies, onAllergiesChange }) => {
+    const { user } = useAuth();
     const inputRef = useRef(null);
     const cameraRef = useRef(null);
     const [isOver, setIsOver] = useState(false);
@@ -136,6 +139,7 @@ const FirstRecord = ({ onAdd, allergies, onAllergiesChange }) => {
                                 <button type="button" onClick={() => onAdd()} className="btn btn-line"><Mic size={18} />Record a voice note</button>
                             </div>
                             <p className="text-sm text-soft mt-6">Lab reports, X-rays and PDFs work too<span className="lg:hidden">, and so do recordings and videos</span>.</p>
+                            {!user?.is_sample && <p className="mt-4 text-[15px]">Nothing at hand? <SampleButton className="link" label="See a sample patient" /></p>}
                         </div>
                     </div>
 

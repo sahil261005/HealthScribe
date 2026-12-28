@@ -89,6 +89,10 @@ class RegisterView(APIView):
 class SampleThrottle(AnonRateThrottle):
     scope = "sample"
 
+    def get_cache_key(self, request, view):
+        # AnonRateThrottle doesn't count logged in people, but they can open a sample patient too
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
+
 
 class SamplePatientView(APIView):
     # "Try it with a sample patient" on the landing page. every visitor gets their own copy,

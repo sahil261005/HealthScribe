@@ -20,7 +20,7 @@ const LoadingScreen = () => (
 );
 
 function Pages() {
-    const { isAuthenticated, isLoading } = useAuth();
+    const { isAuthenticated, isLoading, user } = useAuth();
     const [page, setPage] = useState(readPage);
 
     useEffect(() => {
@@ -35,7 +35,7 @@ function Pages() {
     if (isLoading) return <LoadingScreen />;
 
     // logged in people go straight to their records, #home still shows the landing page
-    if (isAuthenticated && page !== 'home') return <RecordsApp />;
+    if (isAuthenticated && page !== 'home') return <RecordsApp key={user.username} />; // key = start fresh for another user
     if (!isAuthenticated && ['login', 'signup', 'records'].includes(page)) {
         return <AuthPage key={page} startWithSignup={page === 'signup'} />;
     }

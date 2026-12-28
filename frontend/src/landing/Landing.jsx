@@ -52,7 +52,7 @@ const Landing = () => {
                         <a href={isAuthenticated ? '#records' : '#signup'} className="btn btn-primary h-12 px-6 text-base">
                             {isAuthenticated ? 'Open your records' : 'Add your first prescription'}
                         </a>
-                        {!isAuthenticated && <SampleButton className="btn btn-line h-12 px-6 text-base" />}
+                        <SampleButton className="btn btn-line h-12 px-6 text-base" />
                     </div>
                 </Hero>
                 <Features />
@@ -72,7 +72,7 @@ const Landing = () => {
                             <a href={isAuthenticated ? '#records' : '#signup'} className="btn bg-white text-ink h-14 px-8 text-lg hover:bg-paper">
                                 {isAuthenticated ? 'Open your records' : 'Create your account'}
                             </a>
-                            {!isAuthenticated && <SampleButton className="btn border border-white/60 text-white h-14 px-8 text-lg hover:bg-white/10" />}
+                            <SampleButton className="btn border border-white/60 text-white h-14 px-8 text-lg hover:bg-white/10" />
                         </div>
                     </div>
                 </section>
