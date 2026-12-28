@@ -15,11 +15,11 @@ if not GEMINI_API_KEY:
     logger.warning("GENAI_API_KEY not found - the chat and the gemini reader will not work.")
 
 # we use the first model, the others are only tried when it fails. every model has its own free
-# limit per day, so when one is used up the next one still works.
-# reading handwriting is hard, so documents get the smartest free model first
-DOCUMENT_MODELS = ["gemini-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
-# in the chat somebody is waiting for the answer, so the fastest one comes first
-CHAT_MODELS = ["gemini-3.5-flash-lite", "gemini-helium"]
+# limit (15 requests per minute), so when one is used up the next one still works.
+# the smarter model comes last, because on the free plan it is often overloaded and takes very long
+DOCUMENT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-helium"]
+# in the chat somebody is waiting for the answer, so only the fast ones
+CHAT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
 
 def is_quota_error(e):

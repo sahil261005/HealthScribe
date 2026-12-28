@@ -147,7 +147,8 @@ Indian patient histories or full prescriptions with labels.
 
 Read this with care:
 - The Gemini key was blocked at that time, so another model answered. The numbers show that the functions work, not how good Gemini
-  is with them. The script has to run again with Gemini.
+  is with them. The script has to run again with Gemini. A first try with
+  a new key and real Gemini (9 of these questions) gave 8 right answers in 2 to 7 seconds, the ninth hit the limit of 15 requests per minute.
 - The prompt was improved after looking at mistakes in these same questions, so this is not an independent test.
 - The one "wrong" refusal is "No, according to your records you have no allergies", which is a fair answer.
 - The embeddings came from a saved file and everything ran on one laptop. Online it is slower.
@@ -232,7 +233,7 @@ MF_Health/
 
 ## Tech stack
 
-- **AI:** Gemini (`gemini-helium` for documents, `gemini-3.5-flash-lite` for the chat, both with fallback models),
+- **AI:** Gemini (`gemini-3.5-flash-lite`, with fallback models that have their own free limit),
   `gemini-embedding-001`, Sarvam Vision and `glm5.3-flash` hosted at Sarvam
 - **Chatbot:** LangChain (function calling, MMR search), pgvector on Supabase (Chroma locally when there is no database)
 - **Backend:** Django + DRF (JWT auth), FastAPI
