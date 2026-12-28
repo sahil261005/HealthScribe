@@ -23,7 +23,8 @@ export default defineConfig([
       },
     },
     rules: {
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      // eslint doesn't see that <motion.div> uses "motion"
+      'no-unused-vars': ['error', { varsIgnorePattern: '^([A-Z_]|motion$)', ignoreRestSiblings: true }],
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true },

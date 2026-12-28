@@ -9,8 +9,8 @@
 #      vector store with the real embed_medical_record() from rag_chain.py
 #   2. retrieval check: for every question, did we fetch the right record? how many of the
 #      fetched records were duplicates? did anything from another patient leak in?
-#   3. answer check: ask every question through the real chat_with_rag() and check in code
-#      that the answer has the expected facts (or says "I don't have that" when it should)
+#   3. answer check: ask every question through the real answer_question() (search + functions) and
+#      check in code that the answer has the expected facts (or says "I don't have that" when it should)
 #   4. LLM-as-a-judge: a bigger gemini model checks that every fact in the answer comes from
 #      the records (faithfulness)
 #   5. print the summary and save everything to eval_data/results/rag_results.json
@@ -39,7 +39,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
 
 import rag_chain  # noqa: E402
-import google.generativeai as genai  # noqa: E402
+from gemini import ask_gemini  # noqa: E402
 from langchain_core.embeddings import Embeddings  # noqa: E402
 
 DATA_DIR = os.path.join(BASE_DIR, "eval_data", "rag")
@@ -54,21 +54,18 @@ RETRIEVAL_SETUPS = {
     "mmr λ=0.5": {"search_type": "mmr", "lambda_mult": 0.5},
     "mmr λ=0.7": {"search_type": "mmr", "lambda_mult": 0.7},
 }
-# the two setups that go through the full chatbot ("mmr" = what the app uses)
-ANSWER_SETUPS = {
-    "similarity": {"search_type": "similarity", "lambda_mult": 0.7},
-    "mmr": {"search_type": "mmr", "lambda_mult": 0.7},
-}
+# the answers are saved under these names. "mmr" is from october, when the chatbot had no functions
+ANSWER_SETUPS = ["similarity", "mmr", "tools"]
 TOP_K = 5
 
 # a bigger model than the chat model (gemini-3.5-flash-lite) grades the answers
-JUDGE_MODELS = ["gemini-3-flash-preview", "gemini-3.8-flash", "gemini-3.7-flash"]
+JUDGE_MODELS = ["gemini-helium", "gemini-3.8-flash"]
 
 REFUSAL_PHRASES = [
     "don't have", "do not have", "not in your records", "no record", "no information",
     "couldn't find", "could not find", "not able to find", "doesn't mention", "does not mention",
     "isn't in your records", "is not in your records", "no mention", "not available in your records",
-    "there is no", "there are no", "i don't see", "i do not see",
+    "there is no", "there are no", "i don't see", "i do not see", "no known allergies",
 ]
 
 
@@ -111,20 +108,12 @@ def build_vector_store(records):
     # a fresh temporary chroma store, filled with the same function the app uses
     rag_chain.CHROMA_DIR = tempfile.mkdtemp(prefix="healthscribe_rag_eval_")
     rag_chain._vectorstore_cache = None
-    rag_chain.embeddings_model = CachedEmbeddings(rag_chain.get_embeddings_model())
-    # no chat history during the eval, every question is asked fresh
-    rag_chain.add_message = lambda *args, **kwargs: None
-    rag_chain.chat_histories = {}
+    rag_chain.embeddings_model = CachedEmbeddings(rag_chain.embeddings_model)
 
     print(f"embedding {len(records)} records...")
     for r in records:
         for attempt in range(5):
-            ok = rag_chain.embed_medical_record(
-                record_id=r["record_id"], user_id=r["user_id"], category=r["category"],
-                doctor_name=r["doctor_name"], upload_date=r["upload_date"], symptoms=r["symptoms"],
-                medicines=r["medicines"], vitals=r["vitals"], allergies=r["allergies"],
-            )
-            if ok:
+            if rag_chain.embed_medical_record(r):
                 break
             time.sleep(15 * (attempt + 1))  # probably rate limited, wait and try again
         else:
@@ -173,19 +162,44 @@ def is_refusal(answer):
     return any(p in a for p in REFUSAL_PHRASES)
 
 
-def ask_chatbot(question, setup):
+def patient_data(user_id, records):
+    # what the app gets from django. here we only know the prescriptions, so the last
+    # prescription of every medicine counts as "maybe still taking it"
+    records = sorted([r for r in records if r["user_id"] == user_id], key=lambda r: r["date"], reverse=True)
+    medicines = []
+    seen = []
+    for record in records:
+        for med in record["medicines"]:
+            medicines.append({
+                "id": len(medicines), "name": med["name"], "dosage": med["dosage"], "reason": med["reason"],
+                "ingredients": [], "allergy": None, "doctor_name": record["doctor_name"], "date": record["date"],
+                "record_id": record["record_id"], "status": "replaced" if med["name"] in seen else "ask",
+            })
+            seen.append(med["name"])
+    return {
+        "records": [{"lab_results": [], **r} for r in records],
+        "medicines": medicines,
+        "known_allergies": sorted({a for r in records for a in r["allergies"]}),
+        "clashes": [], "duplicates": [], "changes": [],
+    }
+
+
+def ask_chatbot(question, records):
     # the real chatbot function, retried if gemini is rate limiting us
     for attempt in range(4):
+        # no chat history during the eval, every question is asked fresh
+        rag_chain.clear_history(question["user_id"])
+        rag_chain.load_patient = lambda login: patient_data(question["user_id"], records)
         start = time.time()
-        result = rag_chain.chat_with_rag(
-            user_id=question["user_id"], question=question["question"],
-            search_type=setup["search_type"], k=TOP_K, lambda_mult=setup["lambda_mult"],
-        )
-        if "answer" in result:
-            return result["answer"], round(time.time() - start, 2)
-        print(f"    chat failed, retrying...")
-        time.sleep(20 * (attempt + 1))
-    return None, None
+        try:
+            pieces = list(rag_chain.answer_question(question["user_id"], question["question"], login=""))
+            seconds = round(time.time() - start, 2)
+            answer = "".join(text for kind, text in pieces if kind == "chunk")
+            return answer, [text for kind, text in pieces if kind == "step"], seconds
+        except Exception as e:
+            print(f"    chat failed, retrying... ({str(e)[:80]})")
+            time.sleep(20 * (attempt + 1))
+    return None, [], None
 
 
 # ---------- step 4: LLM-as-a-judge ----------
@@ -203,6 +217,13 @@ def reference_answer(question):
         else:
             parts.append(" / ".join(fact))
     return "The answer must mention: " + "; ".join(parts)
+
+
+JUDGE_SCHEMA = {
+    "type": "object",
+    "properties": {"faithful": {"type": "boolean"}, "correct": {"type": "boolean"}, "reason": {"type": "string"}},
+    "required": ["faithful", "correct", "reason"]
+}
 
 
 def judge(question, context, answer):
@@ -229,12 +250,7 @@ Return JSON: {{"faithful": true/false, "correct": true/false, "reason": "one sho
     for attempt in range(6):
         model_name = JUDGE_MODELS[attempt % len(JUDGE_MODELS)]
         try:
-            response = genai.GenerativeModel(model_name).generate_content(
-                prompt,
-                generation_config={"response_mime_type": "application/json", "temperature": 0},
-                request_options={"timeout": 90},
-            )
-            data = json.loads(response.text)
+            data = json.loads(ask_gemini(prompt, JUDGE_SCHEMA, models=[model_name], timeout=90))
             time.sleep(4)  # free tier only allows a few requests a minute
             return {"faithful": bool(data.get("faithful")), "correct": bool(data.get("correct")),
                     "reason": data.get("reason", ""), "judge_model": model_name}
@@ -244,23 +260,18 @@ Return JSON: {{"faithful": true/false, "correct": true/false, "reason": "one sho
     return None
 
 
-def record_context(record_ids, records_by_id):
-    # the exact text the chatbot saw for these records
-    texts = []
-    for i in record_ids:
-        r = records_by_id[i]
-        texts.append(rag_chain.build_record_text(r["category"], r["doctor_name"], r["upload_date"], r["symptoms"],
-                                                 r["medicines"], r["vitals"], r["allergies"]))
-    return "\n\n---\n\n".join(texts)
+def record_context(user_id, records_by_id):
+    # the functions can look at every record of the patient, so the judge gets all of them too
+    return "\n\n---\n\n".join(rag_chain.full_visit(r) for r in records_by_id.values() if r["user_id"] == user_id)
 
 
 def judge_saved_answers(results, records_by_id):
-    # grades the "mmr" answers (what the app uses) that don't have a grade yet
-    todo = [q for q in results["questions"] if q["answers"].get("mmr", {}).get("answer") and not q["answers"]["mmr"].get("judge")]
+    # grades the "tools" answers (what the app uses) that don't have a grade yet
+    todo = [q for q in results["questions"] if q["answers"].get("tools", {}).get("answer") and not q["answers"]["tools"].get("judge")]
     print(f"judging {len(todo)} answers...")
     for n, q in enumerate(todo, 1):
-        row = q["answers"]["mmr"]
-        row["judge"] = judge(q, record_context(row["retrieved"], records_by_id), row["answer"])
+        row = q["answers"]["tools"]
+        row["judge"] = judge(q, record_context(q["user_id"], records_by_id), row["answer"])
         print(f"  [{n}/{len(todo)}] {q['id']} -> {row['judge'] and (row['judge']['faithful'], row['judge']['correct'])}")
         save(results)  # save after every answer, so nothing is lost if the quota runs out
 
@@ -292,6 +303,8 @@ def summarize(results):
         for q, a in answerable:
             by_difficulty.setdefault(q["difficulty"], []).append(a["all_facts_found"])
         latencies = sorted(a["latency_s"] for q, a in rows)
+        if not rows:
+            continue  # this file has no answers for this setup
 
         summary["answers"][name] = {
             "accuracy": pct([a["all_facts_found"] for q, a in answerable]),
@@ -343,14 +356,12 @@ def main():
         with open(RESULTS_PATH) as f:
             results = json.load(f)
         if args.judge_only:
-            genai.configure(api_key=rag_chain.GEMINI_API_KEY)
             judge_saved_answers(results, records_by_id)
         summarize(results)
         save(results)
         print_summary(results)
         return
 
-    genai.configure(api_key=rag_chain.GEMINI_API_KEY)
     questions = load_json("questions.json")
 
     # step 1
@@ -371,24 +382,20 @@ def main():
     results = {
         "run_at": datetime.now().isoformat(timespec="seconds"),
         "dataset": {"records": len(records), "patients": len({r["user_id"] for r in records}), "questions": len(questions)},
-        "chat_model": rag_chain.FALLBACK_CHAT_MODELS[0],
+        "chat_model": rag_chain.CHAT_MODELS[0],
         "retrieval_rows": retrieval_rows,
         "questions": [],
     }
     for n, q in enumerate(questions, 1):
         print(f"[{n}/{len(questions)}] {q['question']}")
         entry = {k: q[k] for k in ("id", "user_id", "type", "difficulty", "question", "answerable", "expected_facts")}
-        entry["answers"] = {}
-        for name, setup in ANSWER_SETUPS.items():
-            docs = rag_chain.retrieve_records(store, q["question"], q["user_id"],
-                                              setup["search_type"], TOP_K, setup["lambda_mult"])
-            answer, latency = ask_chatbot(q, setup)
-            row = {"retrieved": [d.metadata["record_id"] for d in docs], "answer": answer, "latency_s": latency}
-            if answer is not None:
-                row["all_facts_found"] = all(fact_found(f, answer) for f in q["expected_facts"])
-                row["refused"] = is_refusal(answer)
-            entry["answers"][name] = row
-            time.sleep(2)
+        answer, steps, latency = ask_chatbot(q, records)
+        row = {"answer": answer, "steps": steps, "latency_s": latency}
+        if answer is not None:
+            row["all_facts_found"] = all(fact_found(f, answer) for f in q["expected_facts"])
+            row["refused"] = is_refusal(answer)
+        entry["answers"] = {"tools": row}
+        time.sleep(5)  # stay under the free limit per minute
         results["questions"].append(entry)
     save(results)
 

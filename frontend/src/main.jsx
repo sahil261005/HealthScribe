@@ -1,13 +1,14 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MotionConfig } from 'motion/react'
 import './index.css'
 import App from './App.jsx'
-// imported after App so tailwind comes after App.css, same order as the old CDN script
-// (otherwise App.css .hidden beats md:flex and the navbar disappears)
-import './tailwind.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    {/* "user" turns off movement for people who have reduced motion on */}
+    <MotionConfig reducedMotion="user">
+      <App />
+    </MotionConfig>
   </StrictMode>,
 )

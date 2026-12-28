@@ -1,23 +1,33 @@
-from django.urls import path
 from django.http import JsonResponse
-from rest_framework_simplejwt.views import TokenRefreshView
-from .views import SaveRecordView, RegisterView, ProfileView, GenerateShareLinkView, SharedReportView, CustomTokenObtainPairView
+from django.urls import path
 
-def api_health(request):
+from . import views
+
+
+def health(request):
     return JsonResponse({"status": "ok", "service": "django_api"})
 
+
 urlpatterns = [
-    path('health/', api_health, name='api_health_slash'),
-    path('health', api_health, name='api_health'),
+    path('health/', health),
+    path('health', health),
 
-    path('auth/register/', RegisterView.as_view(), name='register'),
-    path('auth/login/', CustomTokenObtainPairView.as_view(), name='login'),
-    path('auth/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
-    path('auth/profile/', ProfileView.as_view(), name='profile'),
+    path('auth/register/', views.RegisterView.as_view()),
+    path('auth/sample/', views.SamplePatientView.as_view()),
+    path('auth/login/', views.LoginView.as_view()),
+    path('auth/refresh/', views.RefreshView.as_view()),
+    path('auth/profile/', views.ProfileView.as_view()),
 
-    path('save_record/', SaveRecordView.as_view(), name='save_record'),
+    path('save_record/', views.SaveRecordView.as_view()),
+    path('chat_data/', views.ChatDataView.as_view()),
+    path('records/<int:record_id>/transcript/', views.TranscriptView.as_view()),
 
-    path('share/generate/', GenerateShareLinkView.as_view(), name='generate_share_link'),
-    path('share/<uuid:token>/', SharedReportView.as_view(), name='shared_report'),
+    path('safety/', views.SafetyView.as_view()),
+    path('medicines/lookup/', views.MedicineLookupView.as_view()),
+    path('allergies/check/', views.AllergyCheckView.as_view()),
+    path('medicines/<int:medicine_id>/', views.StillTakingView.as_view()),
+    path('interactions/<int:interaction_id>/explain/', views.ExplainInteractionView.as_view()),
+
+    path('share/generate/', views.GenerateShareLinkView.as_view()),
+    path('share/<uuid:token>/', views.SharedReportView.as_view()),
 ]
-
