@@ -299,7 +299,7 @@ cd backend
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py load_medicines    # once, fills the medicine tables (about a minute)
+python manage.py load_medicines    # once, fills the medicine tables (1 to 10 minutes, the download can be slow)
 python manage.py runserver
 
 # ai service
