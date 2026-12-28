@@ -96,6 +96,8 @@ Searching by meaning (RAG) finds the right visit, but it can't count, compare or
    normal Python code, so a count or a highest value is calculated and not guessed. It can do this three times, then it has to answer.
 4. The answer is streamed. Gemini writes `[visit 12]` behind a fact, and the app turns it into a button that opens this visit.
 
+- It can also explain how to use the app. It never recommends a medicine: for "I have fever, what should I take?" it says to ask a
+  doctor or pharmacist, and in an emergency to call 112.
 - Each record is embedded as **one chunk** (`gemini-embedding-001`) - a visit is short, and splitting it
   would separate symptoms from the medicines given for them.
 - The search uses **MMR with λ = 0.7**, which picks relevant records but skips near-duplicates (patients have
