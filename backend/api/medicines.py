@@ -75,6 +75,27 @@ def split_ingredients(text):
 
 
 def find_ingredients(name):
+    # doctors often write what is inside in brackets: "Ativan (Lorazepam)"
+    brackets = " + ".join(re.findall(r"\(([^()]+)\)", name))
+    if not brackets:
+        return look_up(name)
+    found = look_up(name) or look_up(re.sub(r"\([^()]*\)", " ", name))
+    return found + [i for i in read_brackets(brackets) if i not in found]
+
+
+def read_brackets(text):
+    # "Amoxicillin + Clavulanic acid" -> both. only real ingredients count, because "(after food)"
+    # is not one. if we don't know one of them we return nothing, half an answer looks like a full one
+    ingredients = []
+    for part in re.split(r"[+/,&]|\band\b", text, flags=re.IGNORECASE):
+        found = look_up(part)
+        if len(found) != 1 or not clean_name(part).startswith(found[0]):
+            return []
+        ingredients += found
+    return ingredients
+
+
+def look_up(name):
     # looks the medicine up in our table. returns [] if we don't know it.
     # guessing is worse than not knowing, a wrong ingredient could hide a real danger
     words = clean_name(name).split()

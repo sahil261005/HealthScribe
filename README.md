@@ -73,7 +73,7 @@ copy is deleted afterwards.
 
 **2. Medicine checks** (`backend/api/medicines.py`)
 - Every brand name is looked up in a table of 245,988 medicine names sold in India, which gives its ingredients
-  ("Zerodol P" → aceclofenac + paracetamol).
+  ("Zerodol P" → aceclofenac + paracetamol). An ingredient in brackets, like "Ativan (Lorazepam)", is read too.
 - If a name isn't in the table, the app doesn't guess. It says that this medicine was not checked, because a wrong
   ingredient could hide a real danger.
 - The ingredients are compared with the allergy list (also by family: penicillin → amoxicillin) and with 40,202 known
