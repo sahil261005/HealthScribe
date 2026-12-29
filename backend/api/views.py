@@ -102,10 +102,12 @@ class SamplePatientView(APIView):
 
     def post(self, request):
         delete_old_samples()
-        # no password, so nobody can log in to it later
-        user = User.objects.create_user(username=f"sample-{secrets.token_hex(6)}", first_name=NAME)
-        UserProfile.objects.create(user=user, known_allergies=ALLERGIES, is_sample=True)
-        records = [create_record(user, data) for data in get_sample_records()]
+        with transaction.atomic():  # never leave half a patient behind
+            # no password, so nobody can log in to it later
+            user = User.objects.create_user(username=f"sample-{secrets.token_hex(6)}", first_name=NAME)
+            UserProfile.objects.create(user=user, known_allergies=ALLERGIES, is_sample=True)
+            create_records(user, get_sample_records())
+        records = MedicalRecord.objects.filter(user=user).prefetch_related('entities__related_symptom')
         call_in_background("/embed_record", [build_embed_payload(record) for record in records])
         return Response(login_answer(user), status=status.HTTP_201_CREATED)
 
@@ -194,14 +196,39 @@ def find_related_symptom(reason, symptoms):
     return None
 
 
-@transaction.atomic  # if something fails halfway, nothing is saved
 def create_record(user, data):
-    symptoms = clean_list(data.get('symptoms'))
-    category = 'Consultation' if symptoms else 'General Checkup'
+    return create_records(user, [data])[0]
+
+
+@transaction.atomic  # if something fails halfway, nothing is saved
+def create_records(user, visits):
+    # bulk_create saves many rows with one query. every query has to travel to the database and back,
+    # and the sample patient has more than 100 rows
+    records = MedicalRecord.objects.bulk_create([build_record(user, data) for data in visits])
+    symptoms = HealthEntity.objects.bulk_create([
+        HealthEntity(record=record, type='SYMPTOM', name=name)
+        for record, data in zip(records, visits) for name in clean_list(data.get('symptoms'))])
+
+    # the same medicine is often in more than one visit, so look every name up only once
+    names = {clean_text(med['name']) for data in visits for med in rows_with_name(data.get('medicines'))}
+    ingredients = {name: " + ".join(find_ingredients(name)) for name in names}
+
+    entities = []
+    for record, data in zip(records, visits):
+        entities += build_entities(record, data, [s for s in symptoms if s.record_id == record.id], ingredients)
+    HealthEntity.objects.bulk_create(entities)
+
+    allergies = [entity.name for entity in entities if entity.type == 'ALLERGY']
+    if allergies:
+        save_allergies(get_profile(user), get_allergies(user) + allergies)
+    return records
+
+
+def build_record(user, data):
+    category = 'Consultation' if clean_list(data.get('symptoms')) else 'General Checkup'
     if data.get('document_type') in DOCUMENT_TYPES:
         category = data['document_type']
-
-    record = MedicalRecord.objects.create(
+    return MedicalRecord(
         user=user,
         category=category,
         doctor_name=clean_text(data.get('doctor_name')),
@@ -210,17 +237,20 @@ def create_record(user, data):
         transcript=clean_text(data.get('transcript'), 100000)
     )
 
-    def add(kind, name, value="", **extra):
-        return HealthEntity.objects.create(
-            record=record, type=kind, name=clean_text(name), value=clean_text(value), **extra)
 
-    symptoms = [add('SYMPTOM', name) for name in symptoms]
+def build_entities(record, data, symptoms, ingredients):
+    # everything in a visit except the symptoms. they are saved first, because a medicine points to one
+    entities = []
+
+    def add(kind, name, value="", **extra):
+        entities.append(HealthEntity(
+            record=record, type=kind, name=clean_text(name), value=clean_text(value), **extra))
 
     for med in rows_with_name(data.get('medicines')):
         reason = clean_text(med.get('reason'))
         add('MEDICINE', med['name'], med.get('dosage'), reason=reason,
             related_symptom=find_related_symptom(reason, symptoms),
-            ingredients=" + ".join(find_ingredients(clean_text(med['name']))))
+            ingredients=ingredients[clean_text(med['name'])])
 
     vitals = data.get('vitals')
     if isinstance(vitals, dict):
@@ -232,12 +262,10 @@ def create_record(user, data):
         add('LAB', lab['name'], lab.get('value'),
             ref_range=clean_text(lab.get('ref_range'), 100), flag=clean_text(lab.get('flag'), 20))
 
-    allergies = [a for a in clean_list(data.get('allergies')) if not means_no_allergy(a)]
-    for name in allergies:
-        add('ALLERGY', name)
-    if allergies:
-        save_allergies(get_profile(user), get_allergies(user) + allergies)
-    return record
+    for name in clean_list(data.get('allergies')):
+        if not means_no_allergy(name):
+            add('ALLERGY', name)
+    return entities
 
 
 def serialize_record(record, allergies=()):
