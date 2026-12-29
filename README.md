@@ -129,7 +129,7 @@ warnings are was not measured.
 
 **Known limits:** a brand that isn't in the table is not checked (the app says so). Most combination products in the source list
 have at most two ingredients. Some ingredients are missing in the interaction data, and aceclofenac, nimesulide and etoricoxib
-use the interactions of a close relative. The status of a medicine comes from the prescriptions, not from what is really taken.
+use the interactions of a close relative. Medication status is inferred from prescriptions, not from direct evidence of what the patient actually takes.
 
 ### Chatbot and extraction (synthetic data)
 
