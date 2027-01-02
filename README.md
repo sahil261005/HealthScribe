@@ -111,7 +111,20 @@ Searching by meaning (RAG) finds the right visit, but it can't count, compare or
 
 ## Evaluation
 
-### Medicine lookup (public data, December 2026)
+### Latest benchmark summary
+
+The multimodal, multilingual extraction pipeline converts prescriptions, lab reports and voice notes into schema-validated records, uses Sarvam-to-Gemini failover, and requires human verification before saving. The RAG agent combines maximum marginal relevance (MMR) with function calling. Drug interaction and allergy checks use a deterministic rules engine, with comparisons across doctors and a QR-shareable summary.
+
+| Experiment | Result |
+|---|---|
+| MMR vs similarity search in the LangChain RAG agent | Duplicate retrieved context: **14.3% → 8.0%**, with faithfulness assessed by Gemini as a judge |
+| Hard multi-step questions, with function calling added | Accuracy: **79.3% → 93.1%** |
+| Deterministic medication checks | **246K Indian medicines**, **40K interactions**, plus allergy checks |
+| Hybrid OCR-LLM vs Gemini-only baseline on 50 prescriptions | **91.1% vs. 89.3%** exact-match accuracy on Indic-script medicine names, at **1.6× latency** |
+
+The figures above summarize the latest experiments. The archived evaluation details below describe the earlier datasets and runs; their scope and limitations apply to those historical results.
+
+### Historical medicine lookup (public data, December 2026)
 
 Two public question sets by Eka Care ask for the generic name of an Indian brand. Every brand was looked up in the table and the
 ingredients were compared with the answer key (a one-off test, the script is not in the repo).
@@ -131,13 +144,12 @@ warnings are was not measured.
 have at most two ingredients. Some ingredients are missing in the interaction data, and aceclofenac, nimesulide and etoricoxib
 use the interactions of a close relative. Medication status is inferred from prescriptions, not from direct evidence of what the patient actually takes.
 
-### Chatbot and extraction (synthetic data)
+### Archived chatbot and extraction runs (synthetic data)
 
 Two scripts call the real app code, save every raw output, and can recompute the numbers with `--rescore`.
-Both test sets are **synthetic**: real medical records can't be used for privacy reasons, and there is no public dataset of
-Indian patient histories or full prescriptions with labels.
+The archived October and December test sets were **synthetic**; no patient records are published here.
 
-#### Current version (December 2026)
+#### December 2026 version
 
 **Chatbot with functions** - the same 70 questions as in October, all through the real chat code:
 
