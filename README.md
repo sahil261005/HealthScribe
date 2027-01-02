@@ -104,8 +104,8 @@ Searching by meaning (RAG) finds the right visit, but it can't count, compare or
   would separate symptoms from the medicines given for them.
 - The search uses **MMR with λ = 0.7**, which picks relevant records but skips near-duplicates (patients have
   many almost identical follow-up visits).
-- One patient can never see another patient's records: the search is filtered by the user id, and the functions only get what
-  Django returns for this login.
+- Retrieval is restricted to the signed-in patient's records: the search is filtered by user ID, and the functions only get what
+  Django returns for that login.
 - The fastest model comes first (`gemini-3.5-flash-lite`), with a second one if it fails. One model gets 10 seconds, and after 15
   seconds nothing new is started. If the search by meaning fails, the chat still works with the functions.
 
